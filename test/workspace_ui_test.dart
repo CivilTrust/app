@@ -2,6 +2,9 @@ import 'package:civiltrust_app/app/civiltrust_app.dart';
 import 'package:civiltrust_app/core/models/party_role.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'helpers/self_declared_identity.dart';
+
 import 'package:civiltrust_app/features/agreements/create_agreement_page.dart';
 import 'package:civiltrust_app/core/config/app_config.dart';
 
@@ -31,7 +34,7 @@ void main() {
     );
     await tester.tap(find.text('Hợp đồng đặt cọc'));
     await tester.pumpAndSettle();
-    expect(find.text('Quét CCCD mock của Bên B'), findsOneWidget);
+    expect(find.text('Xác nhận thông tin và tiếp tục'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets(
@@ -46,7 +49,7 @@ void main() {
           home: Scaffold(
             body: CreateAgreementPage(
               config: AppConfig.fromEnvironment(),
-              onPrepared: (draft, id) async {},
+              onPrepared: (draft, id, profile) async {},
               initialForm: {
                 'localId': 'draft:synthetic',
                 'creatorRole': 'partyB',
@@ -56,7 +59,7 @@ void main() {
                   'assetAddress': 'Synthetic place',
                   'totalValue': '200000',
                   'depositAmount': '100000',
-                  'completionDate': '01/12/2026',
+                  'completionDate': '01/12/2027',
                 },
               },
             ),
@@ -64,15 +67,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byType(CheckboxListTile).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(CheckboxListTile).first);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Quét CCCD mock của Bên B'));
-      await tester.tap(find.text('Quét CCCD mock của Bên B'));
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pumpAndSettle();
+      await completeSelfDeclaredIdentity(tester, data: syntheticPartyB);
       expect(
         find.byWidgetPredicate(
           (w) =>

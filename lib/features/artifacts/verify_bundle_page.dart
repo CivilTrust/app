@@ -7,6 +7,8 @@ import '../../core/crypto/hash_service.dart';
 import '../notary/sct_verification_text.dart';
 import '../notary/sct_verifier.dart';
 import '../signing/mock_party_signer.dart';
+import '../../core/models/party_signature.dart';
+import '../../core/models/identity_evidence.dart';
 import '../signing/session_validator.dart';
 import 'artifact_service.dart';
 import 'evidence_manifest.dart';
@@ -155,21 +157,18 @@ List<VerificationResult> verificationResultsFor(
   ),
   VerificationResult(
     'Chữ ký Bên A',
-    manifest.session.partyA?.schemaVersion == 2
-        ? 'Chữ ký demo v2 ràng buộc draft, vai trò và danh tính mô phỏng; không xác thực CCCD thật.'
-        : 'Chữ ký demo v1 trên draft; identity đính kèm chưa được ràng buộc mật mã.',
+    _signatureText(manifest.session.partyA),
     VerificationLevel.valid,
   ),
   VerificationResult(
     'Chữ ký Bên B',
-    manifest.session.partyB?.schemaVersion == 2
-        ? 'Chữ ký demo v2 ràng buộc draft, vai trò và danh tính mô phỏng; không xác thực CCCD thật.'
-        : 'Chữ ký demo v1 trên draft; identity đính kèm chưa được ràng buộc mật mã.',
+    _signatureText(manifest.session.partyB),
     VerificationLevel.valid,
   ),
-  const VerificationResult(
+  VerificationResult(
     'Xác thực CCCD / chủ thẻ',
-    'Chưa tích hợp verifier CCCD. Kiểm chữ ký demo không chứng minh chip hoặc chủ thẻ thật; offline không kiểm được challenge đã dùng trên toàn hệ thống.',
+    'Bên A: ${_assurance(manifest.session.partyA)}. Bên B: ${_assurance(manifest.session.partyB)}. '
+        'Ứng dụng không xác thực CCCD thật bằng chip hay với cơ quan cấp; chữ ký không chứng minh người ký là chủ giấy tờ. Offline không kiểm được challenge đã dùng trên toàn hệ thống.',
     VerificationLevel.notConfigured,
   ),
   VerificationResult(
@@ -301,4 +300,20 @@ class _ResultTile extends StatelessWidget {
       ),
     );
   }
+}
+
+String _assurance(PartySignature? signature) {
+  if (signature == null) return 'chưa có';
+  try {
+    return IdentityEvidence.fromJson(signature.identity).assuranceLabel;
+  } catch (_) {
+    return 'không đọc được';
+  }
+}
+
+String _signatureText(PartySignature? signature) {
+  if (signature?.schemaVersion != 2) {
+    return 'Chữ ký demo v1 trên draft; identity đính kèm chưa được ràng buộc mật mã.';
+  }
+  return 'Chữ ký điện tử v2 ràng buộc draft, vai trò và thông tin danh tính (${_assurance(signature).toLowerCase()}); không xác thực CCCD thật và không phải chữ ký số được chứng thực.';
 }

@@ -22,6 +22,8 @@ import '../payment/payment_qr_card.dart';
 import '../sessions/invite_url.dart';
 import 'workflow_rules.dart';
 import 'workspace_overview.dart';
+import '../identity/identity_form.dart';
+import '../../core/models/identity_profile.dart';
 import 'contract_reader_page.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/notifier.dart';
@@ -433,6 +435,40 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
     ];
   }
 
+  bool editingProfile = false;
+
+  Widget _ownIdentity(PartyRole role, {required bool editable}) {
+    final profile = widget.service.identityProfileOf(record);
+    if (profile == null || editingProfile) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: IdentityForm(
+          enabled: !busy,
+          vault: widget.service.vault,
+          initial: profile,
+          confirmLabel: 'Xác nhận thông tin của tôi',
+          onConfirmed: confirmProfile,
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: IdentityProfileCard(
+        profile: profile,
+        role: role.label,
+        onEdit: editable && !busy
+            ? () => setState(() => editingProfile = true)
+            : null,
+      ),
+    );
+  }
+
+  Future<void> confirmProfile(IdentityProfile profile) async {
+    await widget.service.setIdentityProfile(widget.localId, profile);
+    if (!mounted) return;
+    setState(() => editingProfile = false);
+  }
+
   Future<void> readRecipient() => run(() async {
     final value = await identity.identify(
       context: IdentityContext.create(
@@ -440,6 +476,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
         role: 'partyA',
       ),
       consent: consent,
+      profile: widget.service.identityProfileOf(record),
     );
     if (!mounted || !widget.service.vault.unlocked) return;
     final ageError = const AgreementValidator().signerAgeError(
@@ -452,7 +489,9 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
       bank['accountName']!.text = value.displayName;
     }
     reviewed = false;
-    message = 'Đã đọc danh tính mock A. Nhập và kiểm tra tài khoản nhận tiền trước khi khóa bản cuối.';
+    message = identity.isManual
+        ? 'Đã xác nhận thông tin của A. Nhập và kiểm tra tài khoản nhận tiền trước khi khóa bản cuối.'
+        : 'Đã đọc danh tính mock A. Nhập và kiểm tra tài khoản nhận tiền trước khi khóa bản cuối.';
   });
   Future<void> download() => run(() async {
     final bundle = await artifacts.local(widget.localId);
@@ -674,7 +713,32 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                   const Text(
                     'A kiểm tra/sửa tài khoản nhận trước khi duyệt. Đây không phải xác nhận quyền sở hữu tài khoản từ ngân hàng.',
                   ),
-                  if (payerProposal) ...[
+                  if (payerProposal && identity.isManual) ...[
+                    IdentityDataNotice(mock: false),
+                    CheckboxListTile(
+                      value: consent,
+                      onChanged: busy
+                          ? null
+                          : (v) => setState(() => consent = v ?? false),
+                      title: const Text(
+                        'Tôi đồng ý cho xử lý thông tin cá nhân của tôi để lập hợp đồng này.',
+                      ),
+                    ),
+                    _ownIdentity(role, editable: true),
+                    if (widget.service.identityProfileOf(local) != null &&
+                        !editingProfile)
+                      OutlinedButton(
+                        onPressed: busy || !consent ? null : readRecipient,
+                        child: const Text(
+                          'Dùng thông tin này cho hợp đồng, rồi điền tài khoản',
+                        ),
+                      ),
+                    if (recipientPreview != null)
+                      SelectableText(
+                        'Đã xác nhận: ${recipientPreview!.displayName} · ${recipientPreview!.documentNumberMasked} · tự khai',
+                      ),
+                  ],
+                  if (payerProposal && !identity.isManual) ...[
                     IdentityDataNotice(mock: identity.isMock),
                     CheckboxListTile(
                       value: consent,
@@ -727,9 +791,22 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
           if (allows(WorkflowAction.sign)) ...[
             const SizedBox(height: 12),
             TrustNotice(
-              title: 'Ký đúng vai trò bằng danh tính mock',
+              tone: identity.isManual ? AppTone.info : AppTone.warning,
+              title: identity.isManual
+                  ? 'Ký bằng thông tin tự khai của bạn'
+                  : 'Ký đúng vai trò bằng danh tính mock',
               message: identity.notice,
             ),
+            if (role != WorkflowRules.creator(current.draft))
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: TrustNotice(
+                  tone: AppTone.warning,
+                  title: 'Đối chiếu giấy tờ của bên kia',
+                  message:
+                      'Thông tin của ${role.other.label} trong hợp đồng do ${role.other.label} tự khai, ứng dụng không xác minh. Nên đối chiếu với giấy tờ tùy thân trước khi ký.',
+                ),
+              ),
             if (payerProposal && role == PartyRole.partyB)
               const Text(
                 'A đã ký. Hãy kiểm tra danh tính A, ngân hàng, số tài khoản và tên nhận bên trên. Điều khoản B đề xuất được giữ nguyên; bạn ký trước khi mở VietQR.',
@@ -770,18 +847,39 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                   : const Text('Đọc hết toàn văn trước để mở ô này.'),
             ),
             IdentityDataNotice(mock: identity.isMock),
+            if (identity.isManual)
+              _ownIdentity(
+                role,
+                // Creator (and A in a B proposal) is bound to the details
+                // frozen into the draft; changing them needs a new proposal.
+                editable:
+                    role != WorkflowRules.creator(current.draft) &&
+                    !(payerProposal && role == PartyRole.partyA),
+              ),
             CheckboxListTile(
               value: consent,
               onChanged: (v) => setState(() => consent = v ?? false),
-              title: const Text(
-                'Tôi đồng ý đọc mới danh tính mô phỏng cho lần ký này.',
+              title: Text(
+                identity.isManual
+                    ? 'Thông tin cá nhân bên trên là đúng và tôi đồng ý dùng để ký hợp đồng này.'
+                    : 'Tôi đồng ý đọc mới danh tính mô phỏng cho lần ký này.',
               ),
             ),
             FilledButton(
-              onPressed: readToEnd && reviewed && consent
+              onPressed:
+                  readToEnd &&
+                      reviewed &&
+                      consent &&
+                      (!identity.isManual ||
+                          (widget.service.identityProfileOf(local) != null &&
+                              !editingProfile))
                   ? () => confirmAndAct(WorkflowAction.sign)
                   : null,
-              child: Text('${role.label} đọc danh tính mới và ký'),
+              child: Text(
+                identity.isManual
+                    ? '${role.label} ký hợp đồng'
+                    : '${role.label} đọc danh tính mới và ký',
+              ),
             ),
           ],
           if (current.partyA != null && current.partyB != null) ...[

@@ -12,7 +12,7 @@ class AppConfig {
     this.receiptSigner = '',
     this.environment = 'local',
     this.notaryEnabled = true,
-    this.identityMode = IdentityMode.mock,
+    this.identityMode = IdentityMode.manual,
   });
 
   factory AppConfig.fromEnvironment({Uri? pageUri}) => AppConfig(
@@ -47,7 +47,7 @@ class AppConfig {
       defaultValue: true,
     ),
     identityMode: IdentityMode.parse(
-      const String.fromEnvironment('IDENTITY_MODE', defaultValue: 'mock'),
+      const String.fromEnvironment('IDENTITY_MODE', defaultValue: 'manual'),
     ),
   );
 

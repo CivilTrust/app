@@ -34,12 +34,9 @@ class MockPartySigner implements PartySigner {
     required IdentityEvidence identity,
     SigningContext? context,
   }) async {
-    if (identity.source != 'mock' ||
-        identity.chipAuthentication != 'mock' ||
-        identity.assurance != IdentityAssurance.mock ||
-        identity.proof != null) {
+    if (!identity.acceptedForSigning) {
       throw const IdentityReaderException(
-        'Demo signer không ký danh tính NFC thật.',
+        'Chỉ ký được danh tính tự khai hợp lệ (hoặc dữ liệu mô phỏng cũ); chưa hỗ trợ danh tính xác thực chip.',
         code: IdentityErrorCode.authenticationFailed,
       );
     }
@@ -123,10 +120,7 @@ class MockPartySigner implements PartySigner {
         final binding = evidence.context;
         final envelope = signature.envelope;
         if (evidence.schemaVersion != 2 ||
-            evidence.source != 'mock' ||
-            evidence.chipAuthentication != 'mock' ||
-            evidence.assurance != IdentityAssurance.mock ||
-            evidence.proof != null ||
+            !evidence.acceptedForSigning ||
             binding == null ||
             envelope == null ||
             !binding.isValidAt(signature.signedAt) ||

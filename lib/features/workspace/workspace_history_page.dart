@@ -181,7 +181,11 @@ class _WorkspaceHistoryPageState extends State<WorkspaceHistoryPage> {
   @override
   Widget build(BuildContext context) {
     final records = vault.unlocked
-        ? vault.records.where((r) => r['submittedSession'] == null).toList()
+        ? vault.records
+              .where(
+                (r) => r['submittedSession'] == null && r['kind'] != 'profile',
+              )
+              .toList()
         : <Map<String, dynamic>>[];
     final summaries = [
       for (final record in records) (record: record, summary: _summary(record)),

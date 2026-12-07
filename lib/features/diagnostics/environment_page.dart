@@ -7,6 +7,7 @@ import '../../app/flow_widgets.dart';
 import 'connectivity_service.dart';
 import '../payment/vietqr_preview_page.dart';
 import '../identity/nfc_readiness_page.dart';
+import '../identity/identity_service.dart';
 
 class EnvironmentPage extends StatefulWidget {
   const EnvironmentPage({
@@ -62,7 +63,8 @@ class _EnvironmentPageState extends State<EnvironmentPage> {
       children: [
         const FlowHeader(
           title: 'Kiểm tra trước khi demo',
-          subtitle: 'Mở trang này trên cả Windows và iPhone để kiểm kết nối. Chỉ dùng dữ liệu mô phỏng trong bản demo.',
+          subtitle:
+              'Mở trang này trên cả máy tính và điện thoại để kiểm kết nối.',
         ),
         SectionCard(
           title: 'Môi trường ${config.environment}',
@@ -118,24 +120,28 @@ class _EnvironmentPageState extends State<EnvironmentPage> {
           icon: const Icon(Icons.qr_code),
           label: const Text('Thử VietQR cục bộ'),
         ),
-        const SizedBox(height: 16),
-        OutlinedButton.icon(
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => NfcReadinessPage(mode: config.identityMode),
+        // NFC is hidden while users self-declare details; the G1 code stays
+        // available for IDENTITY_MODE=native-lab/verified-native builds.
+        if (config.identityMode != IdentityMode.manual) ...[
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => NfcReadinessPage(mode: config.identityMode),
+              ),
             ),
+            icon: const Icon(Icons.nfc),
+            label: const Text('Kiểm tra NFC readiness'),
           ),
-          icon: const Icon(Icons.nfc),
-          label: const Text('Kiểm tra NFC readiness'),
-        ),
-        const SizedBox(height: 16),
-        const TrustNotice(
-          title: 'NFC chưa sẵn sàng',
-          message:
-              'Bản hiện tại dùng CCCD mock. Safari không chạy adapter Core NFC của app iOS. '
-              'Đọc chip thật còn cần môi trường macOS/Xcode (có thể dùng CI), app iOS đã ký, giao thức/SDK CCCD, AID và trust anchor. '
-              'Chưa đưa dữ liệu CCCD thật vào bản demo.',
-        ),
+          const SizedBox(height: 16),
+          const TrustNotice(
+            title: 'NFC chưa sẵn sàng',
+            message:
+                'Bản hiện tại dùng CCCD mock. Safari không chạy adapter Core NFC của app iOS. '
+                'Đọc chip thật còn cần môi trường macOS/Xcode (có thể dùng CI), app iOS đã ký, giao thức/SDK CCCD, AID và trust anchor. '
+                'Chưa đưa dữ liệu CCCD thật vào bản demo.',
+          ),
+        ],
         const SizedBox(height: 16),
         const Text(
           'Kết quả này chỉ kiểm health và cấu hình mạng, không xác nhận đã ký, đã nhận tiền hoặc đã neo blockchain. '

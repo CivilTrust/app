@@ -3,6 +3,7 @@ import '../../core/crypto/hash_service.dart';
 import '../../core/encoding/encoding_utils.dart';
 import '../../core/models/agreement.dart';
 import '../../core/models/identity_evidence.dart';
+import '../../core/models/identity_profile.dart';
 import '../../core/models/party_role.dart';
 import '../../core/models/party_signature.dart';
 import '../../core/config/environment_check.dart';
@@ -34,9 +35,28 @@ class WorkspaceService {
         Map<String, dynamic>.from(record['session'] as Map),
       );
 
+  /// Self-declared details this device's user confirmed for one agreement.
+  /// Stored only inside the encrypted vault record; reused at signing so the
+  /// salted commitment matches the one frozen into the draft.
+  IdentityProfile? identityProfileOf(Map<String, dynamic> record) {
+    final raw = record['identityProfile'];
+    if (raw is! Map) return null;
+    try {
+      return IdentityProfile.fromJson(Map<String, dynamic>.from(raw));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> setIdentityProfile(String id, IdentityProfile profile) async {
+    final local = record(id);
+    await vault.put(id, {...local, 'identityProfile': profile.toJson()});
+  }
+
   Future<Map<String, dynamic>> create(
     AgreementDraft draft, {
     String? formId,
+    IdentityProfile? identityProfile,
   }) async {
     if (!vault.unlocked) throw StateError('Mở kho trước khi tạo phiên.');
     if (formId != null) {
@@ -66,6 +86,7 @@ class WorkspaceService {
       'finalized': false,
       'endpoint': repository.baseUrl,
       'sourceFormId': ?formId,
+      if (identityProfile != null) 'identityProfile': identityProfile.toJson(),
       if (WorkflowRules.isPayerProposal(draft))
         'proposalTermsHash': proposalTermsDigest(draft),
     };
@@ -289,7 +310,7 @@ class WorkspaceService {
     if (payerProposal && action == WorkflowAction.approve) {
       if (!consent || identityService == null) {
         throw StateError(
-          'A cần đồng ý đọc danh tính mock trước khi khóa bản cuối.',
+          'A cần xác nhận thông tin cá nhân trước khi khóa bản cuối.',
         );
       }
       final identity =
@@ -300,16 +321,15 @@ class WorkspaceService {
               role: role.name,
             ),
             consent: consent,
+            profile: identityProfileOf(local),
           );
-      if (identity.source != 'mock' ||
-          identity.assurance != IdentityAssurance.mock ||
-          identity.proof != null ||
+      if (!identity.acceptedForSigning ||
           identity.context?.role != 'partyA' ||
           identity.context?.ceremonyId !=
               current.draft.fields['identityCeremonyId'] ||
           identity.context?.isValidAt(DateTime.now().toUtc()) != true) {
         throw const FormatException(
-          'Danh tính A chưa sẵn sàng hoặc đã hết hạn; đọc lại mock.',
+          'Thông tin của A chưa sẵn sàng hoặc đã hết hạn; hãy xác nhận lại.',
         );
       }
       identityFields = recipientIdentity(identity);
@@ -341,7 +361,7 @@ class WorkspaceService {
     if (action == WorkflowAction.sign) {
       if (!consent || identityService == null) {
         throw StateError(
-          'Cần đồng ý đọc danh tính và ký đúng nội dung đang hiển thị.',
+          'Cần xác nhận thông tin cá nhân và đồng ý ký đúng nội dung đang hiển thị.',
         );
       }
       final identity = await identityService.identify(
@@ -350,6 +370,7 @@ class WorkspaceService {
           role: role.name,
         ),
         consent: consent,
+        profile: identityProfileOf(local),
       );
       final ageError = const AgreementValidator().signerAgeError(
         identity.attributes['dateOfBirth']?.toString(),

@@ -12,7 +12,7 @@ void main() {
     expect(find.text('Tôi được mời ký'), findsOneWidget);
     expect(find.text('Trang chủ'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.textContaining('dữ liệu mô phỏng', findRichText: true),
+      find.textContaining('tự khai thông tin', findRichText: true),
       200,
       scrollable: find.byType(Scrollable).first,
     );
@@ -72,7 +72,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Bước 2/6'), findsOneWidget);
-    expect(find.text('Đang sử dụng dữ liệu mô phỏng'), findsOneWidget);
+    expect(find.text('Nhập thông tin theo giấy tờ tùy thân'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

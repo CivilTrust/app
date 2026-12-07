@@ -162,29 +162,40 @@ class IdentitySummary extends StatelessWidget {
   const IdentitySummary({
     required this.identity,
     required this.role,
+    this.trailing,
     super.key,
   });
   final Map<String, dynamic> identity;
   final String role;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final attributes = Map<String, dynamic>.from(
       identity['attributes'] as Map? ?? {},
     );
+    final selfDeclared = identity['source'] == 'self-declared';
+    final tone = selfDeclared ? AppTone.info : AppTone.mock;
+    final docLabel = attributes['documentType'] == 'cccd'
+        ? 'CCCD'
+        : selfDeclared
+        ? 'Căn cước'
+        : 'CCCD';
+    final address = attributes['permanentAddress']?.toString() ?? '';
+    final current = attributes['currentAddress']?.toString() ?? '';
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTone.mock.background,
+        color: tone.background,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTone.mock.border),
+        border: Border.all(color: tone.border),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           CircleAvatar(
-            backgroundColor: AppTone.mock.border,
-            child: Icon(Icons.person_outline, color: AppTone.mock.foreground),
+            backgroundColor: tone.border,
+            child: Icon(Icons.person_outline, color: tone.foreground),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -196,27 +207,31 @@ class IdentitySummary extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 Text(
-                  'CCCD: ${attributes['documentNumber'] ?? identity['documentNumberMasked'] ?? ''}',
+                  '$docLabel: ${attributes['documentNumber'] ?? identity['documentNumberMasked'] ?? ''}',
                 ),
+                if ((attributes['issuedDate'] ?? '').toString().isNotEmpty)
+                  Text(
+                    'Cấp ngày ${attributes['issuedDate']} · ${attributes['issuedBy'] ?? ''}',
+                  ),
                 Text('Ngày sinh: ${attributes['dateOfBirth'] ?? ''}'),
-                Text('Địa chỉ: ${attributes['permanentAddress'] ?? ''}'),
+                Text('Thường trú: $address'),
+                if (current.isNotEmpty && current != address)
+                  Text('Nơi ở hiện tại: $current'),
                 const SizedBox(height: 4),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      AppTone.mock.icon,
-                      size: 17,
-                      color: AppTone.mock.foreground,
-                    ),
+                    Icon(tone.icon, size: 17, color: tone.foreground),
                     const SizedBox(width: 5),
                     Expanded(
                       child: Text(
-                        'DỮ LIỆU MÔ PHỎNG — CHƯA XÁC THỰC CHIP CCCD',
+                        selfDeclared
+                            ? 'THÔNG TIN TỰ KHAI — CHƯA XÁC MINH BẰNG CHIP CĂN CƯỚC'
+                            : 'DỮ LIỆU MÔ PHỎNG — CHƯA XÁC THỰC CHIP CCCD',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: AppTone.mock.foreground,
+                          color: tone.foreground,
                         ),
                       ),
                     ),
@@ -225,6 +240,7 @@ class IdentitySummary extends StatelessWidget {
               ],
             ),
           ),
+          ?trailing,
         ],
       ),
     );

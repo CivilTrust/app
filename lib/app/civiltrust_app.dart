@@ -27,6 +27,7 @@ import '../features/workspace/workspace_service.dart';
 import '../features/workspace/workspace_history_page.dart';
 import '../features/workspace/workspace_detail_page.dart';
 import '../core/models/agreement.dart';
+import '../core/models/identity_profile.dart';
 import '../features/sessions/session_models.dart';
 
 class CivilTrustApp extends StatelessWidget {
@@ -257,13 +258,21 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
     watcher.markSeen(id);
   }
 
-  Future<void> prepared(AgreementDraft draft, String formId) async {
+  Future<void> prepared(
+    AgreementDraft draft,
+    String formId,
+    IdentityProfile? profile,
+  ) async {
     if (!await unlock()) {
       throw StateError(
         'Chưa mở kho; không tạo phiên để tránh mất quyền truy cập.',
       );
     }
-    final local = await workspace.create(draft, formId: formId);
+    final local = await workspace.create(
+      draft,
+      formId: formId,
+      identityProfile: profile,
+    );
     final previous = vault.records
         .where((r) => r['localId'] == formId)
         .firstOrNull;

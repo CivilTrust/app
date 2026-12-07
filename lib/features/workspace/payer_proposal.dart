@@ -25,7 +25,7 @@ String proposalTermsDigest(AgreementDraft draft) =>
 Map<String, String> recipientIdentity(IdentityEvidence identity) => {
   'partyAIdentityCommitment': identity.identityCommitment,
   'partyAIdentitySummary':
-      '${identity.displayName} · ${identity.documentNumberMasked} · danh tính mock',
+      '${identity.displayName} · ${identity.documentNumberMasked} · ${identity.isSelfDeclared ? 'tự khai' : 'danh tính mock'}',
 };
 
 class TransferEvidence {
