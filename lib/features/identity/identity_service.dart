@@ -3,17 +3,21 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../core/models/identity_evidence.dart';
+import '../../core/models/identity_profile.dart';
 import 'identity_context.dart';
 import 'identity_reader.dart';
 import 'ios_identity_reader.dart';
 import 'mock_identity_reader.dart';
 
 enum IdentityMode {
+  /// Signer types their own details (default). No chip read, no mock data.
+  manual,
   mock,
   nativeLab,
   verifiedNative;
 
   static IdentityMode parse(String value) => switch (value) {
+    'manual' => manual,
     'mock' => mock,
     'native-lab' => nativeLab,
     'verified-native' => verifiedNative,
@@ -75,11 +79,17 @@ class IdentityService {
   bool _disposed = false;
 
   bool get isMock => mode == IdentityMode.mock;
-  String get notice => isMock
+  bool get isManual => mode == IdentityMode.manual;
+  String get notice => isManual
+      ? 'Bạn tự nhập thông tin theo giấy tờ tùy thân. Ứng dụng không đọc chip và không xác minh với cơ quan cấp; thông tin được ghi là "tự khai".'
+      : isMock
       ? 'Dữ liệu mô phỏng; không đọc hoặc xác thực chip CCCD. Không nhập CCCD thật.'
       : 'NFC native chưa sẵn sàng: thiếu SDK/verifier và bản iOS đã ký. Không tự chuyển sang mock; chưa đọc hoặc upload CCCD thật.';
 
   Future<IdentityCapability> capability() async {
+    if (isManual) {
+      return const IdentityCapability(true, 'Nhập thông tin tự khai.');
+    }
     if (!isMock && !isNativeIos) {
       return const IdentityCapability(
         false,
@@ -112,10 +122,57 @@ class IdentityService {
     );
   }
 
+  /// Builds self-declared evidence bound to a fresh signing [context].
+  IdentityEvidence _selfDeclared(
+    IdentityProfile profile,
+    IdentityContext context,
+  ) => IdentityEvidence(
+    source: IdentityEvidence.selfDeclaredSource,
+    displayName: profile.fullName,
+    documentNumberMasked: profile.maskedNumber,
+    readAt: _clock().toUtc(),
+    chipAuthentication: 'not-performed',
+    identityCommitment: profile.commitment,
+    attributes: Map.unmodifiable(profile.toJson()),
+    schemaVersion: 2,
+    assurance: IdentityAssurance.selfDeclared,
+    context: context,
+    verifierId: 'none',
+    policyVersion: 'self-declared/1',
+  );
+
   Future<IdentityEvidence> identify({
     required IdentityContext context,
     required bool consent,
+    IdentityProfile? profile,
   }) async {
+    if (isManual) {
+      if (_disposed) {
+        throw const IdentityReaderException(
+          'Reader đã đóng.',
+          code: IdentityErrorCode.cancelled,
+        );
+      }
+      if (!consent) {
+        throw const IdentityReaderException(
+          'Cần đồng ý xử lý thông tin cá nhân trước khi tiếp tục.',
+          code: IdentityErrorCode.consentRequired,
+        );
+      }
+      if (profile == null) {
+        throw const IdentityReaderException(
+          'Chưa có thông tin cá nhân. Hãy nhập và xác nhận thông tin.',
+          code: IdentityErrorCode.misconfigured,
+        );
+      }
+      if (!context.isValidAt(_clock())) {
+        throw const IdentityReaderException(
+          'Phiên xác nhận đã hết hạn. Hãy xác nhận lại.',
+          code: IdentityErrorCode.expired,
+        );
+      }
+      return _selfDeclared(profile, context);
+    }
     if (_disposed) {
       throw const IdentityReaderException(
         'Reader đã đóng.',

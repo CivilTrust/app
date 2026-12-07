@@ -184,12 +184,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0, 1000));
     await tester.pumpAndSettle();
-    expect(find.text('Đang sử dụng dữ liệu mô phỏng'), findsOneWidget);
+    expect(find.text('Nhập thông tin theo giấy tờ tùy thân'), findsOneWidget);
     tester.view.physicalSize = const Size(1280, 800);
     await tester.pumpAndSettle();
     expect(find.byType(NavigationRail), findsOneWidget);
     // Still on the identity step, not reset to the template chooser.
-    expect(find.text('Đang sử dụng dữ liệu mô phỏng'), findsOneWidget);
+    expect(find.text('Nhập thông tin theo giấy tờ tùy thân'), findsOneWidget);
     expect(find.text('Hợp đồng đặt cọc'), findsNothing);
   });
 

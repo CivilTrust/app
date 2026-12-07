@@ -146,6 +146,79 @@ class AgreementValidator {
         : 'Chỉ gồm chữ cái và khoảng trắng';
   }
 
+  // ---- Self-declared identity -------------------------------------------
+
+  String? validateFullName(String? raw) {
+    final value = raw?.trim() ?? '';
+    if (value.isEmpty) return 'Không được để trống';
+    if (value.length < 2 || value.length > 70) return 'Từ 2 đến 70 ký tự';
+    if (!RegExp(r"^[\p{L} .'-]+$", unicode: true).hasMatch(value)) {
+      return 'Chỉ gồm chữ cái và khoảng trắng';
+    }
+    if (!value.contains(' ')) return 'Nhập đầy đủ họ và tên';
+    return null;
+  }
+
+  String? validateDateOfBirth(String? raw) {
+    final value = raw?.trim() ?? '';
+    final date = parseDate(value);
+    if (date == null) return 'Nhập ngày hợp lệ theo định dạng dd/mm/yyyy';
+    if (date.isAfter(_today)) return 'Ngày sinh không được sau hôm nay';
+    if (date.year < 1900) return 'Ngày sinh không hợp lệ';
+    return signerAgeError(value);
+  }
+
+  /// 12-digit personal ID (CCCD/căn cước): 3-digit province code 001–096,
+  /// 1 gender/century digit, 2 digits of the birth year, 6 serial digits.
+  /// When [dateOfBirth] is valid, digits 4–6 must match it.
+  String? validateDocumentNumber(String? raw, {String? dateOfBirth}) {
+    final value = (raw ?? '').replaceAll(RegExp(r'\s'), '');
+    if (value.isEmpty) return 'Không được để trống';
+    if (!RegExp(r'^\d{12}$').hasMatch(value)) return 'Gồm đúng 12 chữ số';
+    final province = int.parse(value.substring(0, 3));
+    if (province < 1 || province > 96) return 'Mã tỉnh (3 số đầu) không hợp lệ';
+    final birth = parseDate(dateOfBirth?.trim() ?? '');
+    if (birth != null) {
+      final centuryDigit = int.parse(value[3]);
+      final century = 1900 + (centuryDigit ~/ 2) * 100;
+      final year = century + int.parse(value.substring(4, 6));
+      if (year != birth.year) {
+        return 'Số giấy tờ không khớp năm sinh đã nhập';
+      }
+    }
+    return null;
+  }
+
+  String? validateIssuedDate(String? raw, {String? dateOfBirth}) {
+    final date = parseDate(raw?.trim() ?? '');
+    if (date == null) return 'Nhập ngày hợp lệ theo định dạng dd/mm/yyyy';
+    if (date.isAfter(_today)) return 'Ngày cấp không được sau hôm nay';
+    final birth = parseDate(dateOfBirth?.trim() ?? '');
+    if (birth != null && !date.isAfter(birth)) {
+      return 'Ngày cấp phải sau ngày sinh';
+    }
+    if (date.year < 2016) return 'Căn cước/CCCD 12 số được cấp từ năm 2016';
+    return null;
+  }
+
+  String? validateIssuedBy(String? raw) {
+    final value = raw?.trim() ?? '';
+    if (value.isEmpty) return 'Không được để trống';
+    if (value.length < 3 || value.length > 120) return 'Từ 3 đến 120 ký tự';
+    return null;
+  }
+
+  String? validateAddress(String? raw) {
+    final value = raw?.trim() ?? '';
+    if (value.isEmpty) return 'Không được để trống';
+    if (value.length < 10) return 'Ghi rõ số nhà, phường/xã, tỉnh/thành';
+    if (value.length > 200) return 'Tối đa 200 ký tự';
+    if (RegExp(r'[\u0000-\u001F\u007F]').hasMatch(value)) {
+      return 'Có ký tự không hợp lệ';
+    }
+    return null;
+  }
+
   double? parsePercent(String value) {
     final normalized = value.trim().replaceAll(',', '.');
     if (!RegExp(r'^\d{1,3}(\.\d{1,2})?$').hasMatch(normalized)) return null;

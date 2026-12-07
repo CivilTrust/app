@@ -4,6 +4,8 @@ import 'package:civiltrust_app/features/legal/legal_pages.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'helpers/self_declared_identity.dart';
+
 /// Runs Flutter's built-in accessibility guidelines on one screen.
 Future<void> expectAccessible(WidgetTester tester) async {
   final handle = tester.ensureSemantics();
@@ -120,27 +122,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hợp đồng vay tiền'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byType(CheckboxListTile).first,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(CheckboxListTile).first);
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Quét CCCD mock của Bên A'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Quét CCCD mock của Bên A'));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
+    await completeSelfDeclaredIdentity(tester);
     await tester.scrollUntilVisible(
       find.text('Tiếp tục xem lại'),
       400,

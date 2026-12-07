@@ -1,4 +1,5 @@
 import '../../features/identity/identity_context.dart';
+import 'identity_profile.dart';
 
 enum IdentityAssurance {
   mock,
@@ -6,6 +7,9 @@ enum IdentityAssurance {
   dataAuthenticated,
   chipAuthenticated,
   failed,
+
+  /// Typed by the signer; not checked against a chip or registry.
+  selfDeclared,
 }
 
 class IdentityEvidence {
@@ -94,6 +98,32 @@ class IdentityEvidence {
   final String? verifierId;
   final String? policyVersion;
   final Map<String, dynamic>? proof;
+
+  bool get isMock =>
+      source == 'mock' &&
+      chipAuthentication == 'mock' &&
+      assurance == IdentityAssurance.mock &&
+      proof == null;
+
+  bool get isSelfDeclared =>
+      source == selfDeclaredSource &&
+      chipAuthentication == 'not-performed' &&
+      assurance == IdentityAssurance.selfDeclared &&
+      proof == null &&
+      identityCommitment == selfDeclaredCommitment(attributes);
+
+  /// Identities the demo device signer may bind. Chip-level assurance stays
+  /// rejected until a trusted verifier exists (fail closed).
+  bool get acceptedForSigning => isMock || isSelfDeclared;
+
+  static const selfDeclaredSource = 'self-declared';
+
+  /// Short Vietnamese label for UI/PDF.
+  String get assuranceLabel => isSelfDeclared
+      ? 'Tự khai — chưa xác minh bằng chip căn cước'
+      : isMock
+      ? 'Dữ liệu mô phỏng — chưa xác thực chip'
+      : 'Chưa xác minh';
 
   Map<String, Object?> toJson() => {
     'source': source,

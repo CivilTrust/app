@@ -10,6 +10,7 @@ import '../../core/crypto/hash_service.dart';
 import '../../core/encoding/encoding_utils.dart';
 import '../../core/formatting/display_formatters.dart';
 import '../../core/models/agreement.dart';
+import '../../core/models/identity_evidence.dart';
 import 'evidence_manifest.dart';
 import '../workspace/workflow_rules.dart';
 import '../workspace/payer_proposal.dart';
@@ -44,15 +45,14 @@ class ArtifactService {
         (!payer && session.payment == null)) {
       throw StateError('Cần đủ hai chữ ký và xác nhận thanh toán.');
     }
-    // G1 permits synthetic demo data only. A real identity export needs a
-    // reviewed privacy/proof policy and is intentionally blocked until G4.
+    // Only mock (legacy) or self-declared identities may be exported; chip-
+    // verified identities stay blocked until a reviewed proof policy exists.
     for (final signature in [session.partyA!, session.partyB!]) {
-      if (signature.identity['source'] != 'mock' ||
-          signature.identity['chipAuthentication'] != 'mock' ||
-          signature.identity['proof'] != null ||
-          (signature.identity['schemaVersion'] == 2 &&
-              signature.identity['assurance'] != 'mock')) {
-        throw StateError('G1 không cho xuất danh tính CCCD thật ra PDF/ZIP.');
+      final evidence = IdentityEvidence.fromJson(signature.identity);
+      if (!evidence.acceptedForSigning) {
+        throw StateError(
+          'Loại danh tính này không cho xuất ra PDF/ZIP; chỉ hỗ trợ tự khai hoặc dữ liệu mô phỏng cũ.',
+        );
       }
     }
     final evidenceHash = _hash.keccakHex(
@@ -210,7 +210,9 @@ class ArtifactService {
             if (value('dateOfBirth').isNotEmpty)
               pw.Text('Ngày sinh: ${value('dateOfBirth')}'),
             if (value('documentNumber').isNotEmpty)
-              pw.Text('Số CCCD: ${value('documentNumber')}'),
+              pw.Text(
+                '${value('documentType') == 'can-cuoc' ? 'Số căn cước' : 'Số CCCD'}: ${value('documentNumber')}',
+              ),
             if (value('issuedDate').isNotEmpty || value('issuedBy').isNotEmpty)
               pw.Text(
                 'Cấp ngày: ${value('issuedDate')} · Nơi cấp: ${value('issuedBy')}',
@@ -219,12 +221,27 @@ class ArtifactService {
               pw.Text('Thường trú: ${value('permanentAddress')}'),
             if (value('currentAddress').isNotEmpty)
               pw.Text('Nơi ở hiện tại: ${value('currentAddress')}'),
-            pw.Text('CCCD commitment: ${identity['identityCommitment'] ?? ''}'),
+            pw.Text(
+              'Loại thông tin: ${_assuranceText(identity)}',
+              style: const pw.TextStyle(fontSize: 9),
+            ),
+            pw.Text(
+              'Mã cam kết danh tính: ${identity['identityCommitment'] ?? ''}',
+              style: const pw.TextStyle(fontSize: 8),
+            ),
             pw.Text('Ký lúc: ${at.toUtc().toIso8601String()}'),
           ],
         ),
       ),
     );
+  }
+
+  static String _assuranceText(Map<String, dynamic> identity) {
+    try {
+      return IdentityEvidence.fromJson(identity).assuranceLabel;
+    } catch (_) {
+      return 'Chưa xác minh';
+    }
   }
 
   EvidenceManifest importZip(Uint8List bytes) {

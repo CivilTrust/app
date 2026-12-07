@@ -38,6 +38,8 @@ import 'contract_template.dart';
 import 'contract_template_service.dart';
 import 'agreement_validator.dart';
 import '../legal/legal_pages.dart';
+import '../identity/identity_form.dart';
+import '../../core/models/identity_profile.dart';
 
 class CreateAgreementPage extends StatefulWidget {
   const CreateAgreementPage({
@@ -53,7 +55,12 @@ class CreateAgreementPage extends StatefulWidget {
   });
   final AppConfig config;
   final IdentityService? identityService;
-  final Future<void> Function(AgreementDraft draft, String formId)? onPrepared;
+  final Future<void> Function(
+    AgreementDraft draft,
+    String formId,
+    IdentityProfile? profile,
+  )?
+  onPrepared;
   final Future<void> Function(Map<String, dynamic> form, bool explicit)?
   onSaveForm;
   final Map<String, dynamic>? initialForm;
@@ -80,6 +87,9 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
   ContractTemplate? selectedTemplate;
   AgreementDraft? reviewDraft;
   IdentityEvidence? identityA;
+
+  /// Self-declared details behind [identityA] (manual mode only).
+  IdentityProfile? profileA;
   SigningSession? session;
   SessionCapabilities? owner;
   int? version;
@@ -123,6 +133,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     } else if (_vaultWasOpened) {
       identityService.cancel();
       identityA = null;
+      profileA = null;
       identityConsent = false;
       confirmedReview = false;
       reviewDraft = null;
@@ -200,6 +211,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
       stage = 1;
       identityConsent = false;
       identityA = null;
+      profileA = null;
       ceremonyId = createIdentityNonce();
       message = '';
     });
@@ -239,16 +251,17 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
 
   Future<void> saveForm() => _run(() async {
     await widget.onSaveForm!(_form(), true);
-    message = 'Đã lưu bản nháp trong kho mã hóa. Không lưu kết quả NFC hoặc consent để dùng lại.';
+    message = 'Đã lưu bản nháp trong kho mã hóa. Thông tin cá nhân và lựa chọn đồng ý được xác nhận lại khi tiếp tục.';
   });
 
-  Future<void> readIdentity() => _run(() async {
+  Future<void> readIdentity([IdentityProfile? profile]) => _run(() async {
     final evidence = await identityService.identify(
       context: IdentityContext.create(
         ceremonyId: ceremonyId,
         role: creatorRole.name,
       ),
       consent: identityConsent,
+      profile: profile,
     );
     if (!mounted) return;
     final ageError = validator.signerAgeError(
@@ -256,12 +269,15 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     );
     if (ageError != null) throw StateError(ageError);
     identityA = evidence;
+    profileA = profile;
     if (creatorRole == PartyRole.partyA &&
         controllers['accountName']!.text.isEmpty) {
       controllers['accountName']!.text = identityA!.displayName;
     }
     stage = 2;
-    message = 'Đã điền thông tin ${creatorRole.label} từ CCCD mock.';
+    message = identityService.isManual
+        ? 'Đã xác nhận thông tin tự khai của ${creatorRole.label}.'
+        : 'Đã điền thông tin ${creatorRole.label} từ CCCD mock.';
   });
 
   /// Money is displayed grouped ("50.000.000") but stored as plain digits so
@@ -361,7 +377,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     if (draft == null) throw StateError('Hãy xem lại thông tin trước khi ký.');
     if (widget.onPrepared != null) {
       await widget.onSaveForm?.call(_form(), true);
-      await widget.onPrepared!(draft, formId);
+      await widget.onPrepared!(draft, formId, profileA);
       if (mounted) reset();
       return;
     }
@@ -549,6 +565,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
       selectedTemplate = null;
       reviewDraft = null;
       identityA = null;
+      profileA = null;
       ceremonyId = createIdentityNonce();
       session = null;
       owner = null;
@@ -585,7 +602,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
             FlowHeader(
               title: 'Tạo hợp đồng mới',
               subtitle: widget.onPrepared == null
-                  ? 'Chọn mẫu, xác minh danh tính, điền điều khoản và mời Bên B ký từ xa.'
+                  ? 'Chọn mẫu, nhập thông tin của bạn, điền điều khoản và mời Bên B ký từ xa.'
                   : 'A hoặc B đều có thể tạo. A bổ sung thông tin nhận tiền và ký trước; B kiểm tra, ký rồi chuyển khoản. Danh tính hiện là mock.',
             ),
             FlowProgress(
@@ -650,6 +667,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
               setState(() {
                 creatorRole = role;
                 identityA = null;
+                profileA = null;
               });
             }
           },
@@ -675,13 +693,16 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
 
   Widget _identityStep() => SectionCard(
     title:
-        'Danh tính ${creatorRole.label} · ${creatorRole.businessLabel(selectedTemplate!.id)}',
+        'Thông tin của ${creatorRole.label} · ${creatorRole.businessLabel(selectedTemplate!.id)}',
     icon: Icons.badge_outlined,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TrustNotice(
-          title: identityService.isMock
+          tone: identityService.isManual ? AppTone.info : AppTone.warning,
+          title: identityService.isManual
+              ? 'Nhập thông tin theo giấy tờ tùy thân'
+              : identityService.isMock
               ? 'Đang sử dụng dữ liệu mô phỏng'
               : 'NFC chưa sẵn sàng',
           message: identityService.notice,
@@ -695,7 +716,9 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
           onChanged: (value) =>
               setState(() => identityConsent = value ?? false),
           title: Text(
-            identityService.isMock
+            identityService.isManual
+                ? 'Tôi đã đọc thông báo trên và đồng ý cho xử lý thông tin cá nhân để lập hợp đồng'
+                : identityService.isMock
                 ? 'Tôi đã đọc thông báo trên và đồng ý cho xử lý dữ liệu căn cước (mô phỏng) để lập hợp đồng'
                 : 'Tôi đồng ý bắt đầu kiểm tra khả năng NFC (chưa đọc CCCD thật)',
           ),
@@ -704,21 +727,32 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
           ),
           controlAffinity: ListTileControlAffinity.leading,
         ),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: busy || !identityConsent ? null : readIdentity,
-          icon: const Icon(Icons.nfc),
-          label: Text(
-            identityService.isMock
-                ? 'Quét CCCD mock của ${creatorRole.label}'
-                : 'Kiểm tra NFC ${creatorRole.label}',
+        const SizedBox(height: 12),
+        if (identityService.isManual)
+          IdentityForm(
+            key: ValueKey('identity-$ceremonyId'),
+            enabled: identityConsent && !busy,
+            vault: widget.vault,
+            initial: profileA,
+            confirmLabel: 'Xác nhận thông tin và tiếp tục',
+            onConfirmed: (profile) => readIdentity(profile),
+          )
+        else ...[
+          FilledButton.icon(
+            onPressed: busy || !identityConsent ? null : readIdentity,
+            icon: const Icon(Icons.nfc),
+            label: Text(
+              identityService.isMock
+                  ? 'Quét CCCD mock của ${creatorRole.label}'
+                  : 'Kiểm tra NFC ${creatorRole.label}',
+            ),
           ),
-        ),
-        if (busy)
-          TextButton(
-            onPressed: identityService.cancel,
-            child: const Text('Hủy đọc danh tính'),
-          ),
+          if (busy)
+            TextButton(
+              onPressed: identityService.cancel,
+              child: const Text('Hủy đọc danh tính'),
+            ),
+        ],
         TextButton(
           onPressed: () => setState(() => stage = 0),
           child: const Text('Chọn lại mẫu'),
@@ -1014,7 +1048,11 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
                 ceremonyId = createIdentityNonce();
                 stage = 1;
               }),
-        child: const Text('Đọc lại danh tính / làm mới challenge'),
+        child: Text(
+          identityService.isManual
+              ? 'Sửa thông tin cá nhân'
+              : 'Đọc lại danh tính / làm mới challenge',
+        ),
       ),
     ],
   );

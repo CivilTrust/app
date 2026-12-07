@@ -2,6 +2,8 @@ import 'package:civiltrust_app/app/civiltrust_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'helpers/self_declared_identity.dart';
+
 void main() {
   testWidgets(
     'editing reviewed payment terms requires fresh consent and snapshot',
@@ -20,16 +22,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Hợp đồng đặt cọc'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byType(CheckboxListTile).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(CheckboxListTile).first);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Quét CCCD mock của Bên A'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Quét CCCD mock của Bên A'));
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pumpAndSettle();
+      await completeSelfDeclaredIdentity(tester);
 
       Future<void> fill(String label, String value) async {
         final field = find.byWidgetPredicate(

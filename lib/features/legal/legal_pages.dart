@@ -194,10 +194,11 @@ class IdentityDataNotice extends StatelessWidget {
         const SizedBox(height: 8),
         for (final line in [
           'Dữ liệu: họ tên, ngày sinh, số căn cước, ngày/nơi cấp, địa chỉ'
-              '${mock ? ' (bản thử nghiệm dùng dữ liệu mô phỏng)' : ''}.',
+              '${mock ? ' (bản thử nghiệm dùng dữ liệu mô phỏng)' : ' do bạn tự nhập; ứng dụng không xác minh với chip hay cơ quan cấp'}.',
           'Mục đích: ghi đúng thông tin các bên vào hợp đồng và kiểm tra đủ '
               '18 tuổi.',
-          'Ai thấy: bạn và bên còn lại của hợp đồng. Máy chủ chỉ giữ bản mã '
+          'Ai thấy: bạn, bên còn lại và người được hai bên đưa file hợp đồng '
+              '(PDF/ZIP ghi đầy đủ thông tin). Máy chủ chỉ giữ bản mã '
               'hóa, tự xóa sau 7 ngày nếu chưa hoàn tất hoặc 30 ngày sau khi '
               'hoàn tất.',
           'Bạn có thể không đồng ý; khi đó chưa thể ký hợp đồng.',

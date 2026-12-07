@@ -53,8 +53,19 @@ const termsOfUse = LegalDocument(
           'dịch vụ ghi nhận thời điểm và có thể neo mã băm lên blockchain. Mã '
           'băm không chứa nội dung hợp đồng hay thông tin cá nhân.',
     ]),
-    LegalSection('2. Bản thử nghiệm và dữ liệu mô phỏng', [
-      'Phiên bản hiện tại dùng dữ liệu căn cước mô phỏng và chữ ký điện tử '
+    LegalSection('2. Thông tin cá nhân tự khai', [
+      'Mỗi bên tự nhập họ tên, ngày sinh, số căn cước/CCCD, ngày và nơi cấp, '
+          'địa chỉ theo giấy tờ tùy thân của mình, và cam đoan thông tin đúng. '
+          'Ứng dụng chỉ kiểm tra định dạng (ví dụ 12 chữ số, đủ 18 tuổi), không '
+          'đọc chip, không đối chiếu với cơ quan cấp và không xác minh người '
+          'nhập là chủ giấy tờ. Hợp đồng và gói bằng chứng ghi rõ thông tin là '
+          '"tự khai".',
+      'Các bên nên tự đối chiếu giấy tờ của nhau trước khi ký. Khai sai hoặc '
+          'dùng giấy tờ của người khác là hành vi vi phạm pháp luật và người khai '
+          'chịu trách nhiệm.',
+    ]),
+    LegalSection('2a. Dữ liệu mô phỏng (bản thử nghiệm cũ)', [
+      'Các hồ sơ tạo bằng phiên bản trước có thể dùng dữ liệu căn cước mô phỏng và chữ ký điện tử '
           'demo. Ứng dụng chưa đọc hoặc xác thực chip căn cước/CCCD thật.',
       'Không nhập số căn cước, ảnh giấy tờ hoặc tài khoản ngân hàng thật vào '
           'phiên ký thử nghiệm, và không dùng bản thử nghiệm cho giao dịch '
@@ -114,9 +125,9 @@ const privacyPolicy = LegalDocument(
   version: LegalInfo.version,
   sections: [
     LegalSection('1. Dữ liệu được xử lý', [
-      'Thông tin định danh của các bên: họ tên, ngày sinh, số căn cước, '
-          'ngày/nơi cấp, địa chỉ. Trong bản thử nghiệm đây là dữ liệu mô '
-          'phỏng.',
+      'Thông tin định danh của các bên: họ tên, ngày sinh, loại và số giấy '
+          'tờ, ngày/nơi cấp, địa chỉ thường trú và nơi ở hiện tại, do chính '
+          'người dùng tự nhập. Ứng dụng không xác minh các thông tin này.',
       'Nội dung hợp đồng: tài sản, số tiền, thời hạn, điều khoản.',
       'Thông tin nhận tiền: ngân hàng, số tài khoản, tên chủ tài khoản.',
       'Chứng từ chuyển khoản nếu bạn tự đính kèm (ảnh PNG/JPEG hoặc PDF, tối '
@@ -131,7 +142,8 @@ const privacyPolicy = LegalDocument(
     ]),
     LegalSection('3. Nơi lưu và thời hạn', [
       'Trên thiết bị: kho hợp đồng mã hóa AES-256-GCM bằng mật khẩu chỉ bạn '
-          'biết. Dữ liệu còn đến khi bạn xóa kho hoặc xóa dữ liệu trang web.',
+          'biết, gồm cả thông tin cá nhân bạn chọn lưu để dùng lại. Dữ liệu còn '
+          'đến khi bạn xóa kho hoặc xóa dữ liệu trang web.',
       'Máy chủ điều phối: chỉ lưu bản đã mã hóa để hai bên đồng bộ. Khóa giải '
           'mã nằm trong link mời, không gửi lên máy chủ. Phiên đang xử lý tự '
           'xóa sau 7 ngày; hồ sơ đã hoàn tất được giữ để tải lại trong 30 '
@@ -186,7 +198,7 @@ const faqItems = [
   FaqItem(
     'Hai bên ở xa nhau có ký được không?',
     'Được. Một bên tạo hợp đồng và gửi link mời riêng; bên còn lại mở link '
-        'trên điện thoại hoặc máy tính, đọc, xác minh danh tính và ký.',
+        'trên điện thoại hoặc máy tính, đọc, nhập thông tin của mình và ký.',
   ),
   FaqItem(
     'Ai chuyển tiền cho ai?',
@@ -210,9 +222,16 @@ const faqItems = [
         'khẩu ở nơi an toàn ngay sau khi tạo kho.',
   ),
   FaqItem(
-    'Tại sao cần đọc căn cước?',
-    'Để ghi đúng thông tin các bên vào hợp đồng. Bản thử nghiệm dùng dữ liệu '
-        'mô phỏng; đọc chip căn cước bằng NFC sẽ có ở bản iPhone sau.',
+    'Tại sao phải nhập thông tin căn cước?',
+    'Hợp đồng dân sự cần ghi rõ các bên là ai. Bạn tự nhập theo giấy tờ của '
+        'mình và cam đoan thông tin đúng; thông tin được lưu mã hóa trong kho '
+        'trên thiết bị và chỉ chia sẻ với bên kia của hợp đồng.',
+  ),
+  FaqItem(
+    'Ứng dụng có kiểm tra thông tin tôi nhập không?',
+    'Chỉ kiểm tra định dạng: số giấy tờ 12 chữ số, mã tỉnh, năm sinh khớp số '
+        'giấy tờ, đủ 18 tuổi. Ứng dụng không đọc chip và không đối chiếu với '
+        'cơ quan cấp, nên hãy tự đối chiếu giấy tờ của bên kia trước khi ký.',
   ),
   FaqItem(
     'Người khác kiểm chứng hợp đồng thế nào?',

@@ -38,8 +38,8 @@ class HomePage extends StatelessWidget {
             onJoin: onJoin,
             onRecords: onRecords,
           ),
-          if (mockIdentity) ...[
-            const SizedBox(height: 20),
+          const SizedBox(height: 20),
+          if (mockIdentity)
             _Banner(
               tone: AppTone.mock,
               title: 'Bản thử nghiệm',
@@ -47,8 +47,17 @@ class HomePage extends StatelessWidget {
                   'Danh tính và chữ ký đang dùng dữ liệu mô phỏng. Không nhập '
                   'căn cước, tài khoản ngân hàng thật và không dùng cho giao '
                   'dịch thật.',
+            )
+          else
+            _Banner(
+              tone: AppTone.info,
+              title: 'Lưu ý',
+              message:
+                  'Mỗi bên tự khai thông tin cá nhân theo giấy tờ tùy thân; ứng '
+                  'dụng không xác minh với chip hay cơ quan cấp. Chữ ký điện tử '
+                  'trong ứng dụng chưa phải chữ ký số được chứng thực, và đây '
+                  'không phải công chứng.',
             ),
-          ],
           const SizedBox(height: 36),
           const _SectionTitle(
             'Cách hoạt động',
@@ -70,7 +79,7 @@ class HomePage extends StatelessWidget {
                 Icons.draw_outlined,
                 'Hai bên ký từ xa',
                 'Gửi link mời riêng. Bên kia mở trên điện thoại, đọc toàn văn, '
-                    'xác minh danh tính và ký.',
+                    'nhập thông tin của mình và ký.',
               ),
               _Step(
                 3,

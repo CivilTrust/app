@@ -22,6 +22,8 @@ import '../signing/mock_party_signer.dart';
 import '../signing/session_validator.dart';
 import '../signing/signing_context.dart';
 import '../legal/legal_pages.dart';
+import '../identity/identity_form.dart';
+import '../../core/models/identity_profile.dart';
 
 class JoinAgreementPage extends StatefulWidget {
   const JoinAgreementPage({
@@ -135,7 +137,7 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
     }
   });
 
-  Future<void> identify() => _run(() async {
+  Future<void> identify([IdentityProfile? profile]) => _run(() async {
     PaymentDetails.fromDraft(session!.draft);
     final context = SigningContext.fromDraft(session!.draft);
     final evidence = await identityService.identify(
@@ -144,6 +146,7 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
         role: 'partyB',
       ),
       consent: identityConsent,
+      profile: profile,
     );
     if (!mounted) return;
     final ageError = const AgreementValidator().signerAgeError(
@@ -152,7 +155,9 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
     if (ageError != null) throw StateError(ageError);
     identityB = evidence;
     step = 2;
-    message = 'Đã điền thông tin Bên B từ CCCD mock.';
+    message = identityService.isManual
+        ? 'Đã xác nhận thông tin tự khai của Bên B.'
+        : 'Đã điền thông tin Bên B từ CCCD mock.';
   });
 
   Future<void> sign() => _run(() async {
@@ -332,8 +337,9 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
               const SizedBox(height: 10),
               TrustNotice(
                 title: 'Chữ ký demo',
-                message:
-                    '${identityService.notice} Chữ ký demo v2 ràng buộc danh tính mô phỏng với nội dung; chưa phải chữ ký số được chứng nhận.',
+                message: identityService.isManual
+                    ? 'Thông tin của Bên A do Bên A tự khai, ứng dụng không xác minh; nên đối chiếu giấy tờ. Chữ ký điện tử trong ứng dụng chưa phải chữ ký số được chứng thực.'
+                    : '${identityService.notice} Chữ ký demo v2 ràng buộc danh tính mô phỏng với nội dung; chưa phải chữ ký số được chứng nhận.',
               ),
               const SizedBox(height: 10),
               IdentityDataNotice(mock: identityService.isMock),
@@ -343,7 +349,9 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
                 onChanged: (value) =>
                     setState(() => identityConsent = value ?? false),
                 title: Text(
-                  identityService.isMock
+                  identityService.isManual
+                      ? 'Tôi đã đọc thông báo trên và đồng ý cho xử lý thông tin cá nhân để lập hợp đồng'
+                      : identityService.isMock
                       ? 'Tôi đã đọc thông báo trên và đồng ý cho xử lý dữ liệu căn cước (mô phỏng) để lập hợp đồng'
                       : 'Tôi đồng ý bắt đầu kiểm tra khả năng NFC (chưa đọc CCCD thật)',
                 ),
@@ -356,16 +364,27 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
           ),
         ),
         const SizedBox(height: 14),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed: !busy && identityConsent && payment != null
-                ? identify
-                : null,
-            icon: const Icon(Icons.nfc),
-            label: const Text('Tôi đã đọc · Xác minh CCCD Bên B'),
+        if (identityService.isManual)
+          SectionCard(
+            title: 'Thông tin của Bên B',
+            icon: Icons.badge_outlined,
+            child: IdentityForm(
+              enabled: !busy && identityConsent && payment != null,
+              confirmLabel: 'Tôi đã đọc · Xác nhận thông tin Bên B',
+              onConfirmed: (profile) => identify(profile),
+            ),
+          )
+        else
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: !busy && identityConsent && payment != null
+                  ? identify
+                  : null,
+              icon: const Icon(Icons.nfc),
+              label: const Text('Tôi đã đọc · Xác minh CCCD Bên B'),
+            ),
           ),
-        ),
         if (busy)
           TextButton(
             onPressed: identityService.cancel,
@@ -397,7 +416,7 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
           'Tôi xác nhận thông tin đúng, đã đọc và đồng ý toàn bộ hợp đồng.',
         ),
         subtitle: const Text(
-          'Chữ ký demo v2 ràng buộc danh tính B với đúng nội dung và vai trò; chưa xác thực CCCD thật.',
+          'Chữ ký điện tử gắn thông tin của Bên B với đúng nội dung và vai trò; thông tin là tự khai, chưa xác minh chip.',
         ),
         controlAffinity: ListTileControlAffinity.leading,
       ),
@@ -418,7 +437,11 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
                 identityConsent = false;
                 step = 1;
               }),
-        child: const Text('Đọc lại danh tính / làm mới challenge'),
+        child: Text(
+          identityService.isManual
+              ? 'Sửa thông tin cá nhân'
+              : 'Đọc lại danh tính / làm mới challenge',
+        ),
       ),
     ],
   );
