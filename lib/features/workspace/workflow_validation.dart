@@ -45,7 +45,21 @@ Future<void> validateWorkflow(
   var previous = '';
   final signatures = {'partyA': session.partyA, 'partyB': session.partyB};
   final signedRoles = <String>{};
-  if (session.events.length > (payer ? 7 : 6)) {
+  final allTransfers = [
+    ...session.pastTransfers,
+    if (session.transfer != null) session.transfer!,
+  ];
+  final allResponses = [
+    ...session.pastResponses,
+    if (session.response != null) session.response!,
+  ];
+  var transferIndex = 0;
+  var responseIndex = 0;
+  var hasPendingIssue = false;
+  AgreementState? preCancelState;
+  PartyRole? cancelBy;
+
+  if (session.events.length > 16) {
     throw const FormatException('Quá nhiều workflow event.');
   }
   for (final event in session.events) {
@@ -73,24 +87,58 @@ Future<void> validateWorkflow(
       }
       detailsHash = hash.canonicalObjectHash(session.payment!.toJson());
     } else if (payer && action == WorkflowAction.reportTransfer) {
-      if (session.transfer == null) {
+      if (transferIndex >= allTransfers.length) {
         throw const FormatException('Thiếu thông báo chuyển khoản của B.');
       }
-      TransferEvidence.validate(session.transfer!, session.draft.id);
-      detailsHash = hash.canonicalObjectHash(session.transfer!);
-    } else if (payer &&
-        {
-          WorkflowAction.requestChanges,
-          WorkflowAction.decline,
-          WorkflowAction.reportIssue,
-        }.contains(action)) {
-      if (session.response?['action'] != action.name ||
-          session.response?['note'] is! String ||
-          (session.response!['note'] as String).trim().isEmpty ||
-          (session.response!['note'] as String).length > 500) {
-        throw const FormatException('Thiếu phản hồi của A.');
+      final transfer = allTransfers[transferIndex++];
+      TransferEvidence.validate(transfer, session.draft.id);
+      detailsHash = hash.canonicalObjectHash(transfer);
+      if (hasPendingIssue) {
+        if (responseIndex >= allResponses.length) {
+          throw const FormatException('Thiếu ghi nhận gửi lại của B.');
+        }
+        allResponses[responseIndex++];
       }
-      detailsHash = hash.canonicalObjectHash(session.response!);
+    } else if ({
+      WorkflowAction.requestChanges,
+      WorkflowAction.decline,
+      WorkflowAction.reportIssue,
+      WorkflowAction.requestCancel,
+      WorkflowAction.acceptCancel,
+      WorkflowAction.rejectCancel,
+    }.contains(action)) {
+      if (action == WorkflowAction.requestChanges ||
+          action == WorkflowAction.decline ||
+          action == WorkflowAction.reportIssue) {
+        if (!payer) {
+          throw const FormatException('Hành động chỉ dành cho đề xuất B.');
+        }
+      }
+      if (responseIndex < allResponses.length &&
+          allResponses[responseIndex]['action'] == action.name) {
+        final item = allResponses[responseIndex++];
+        final note = item['note'];
+        if (note is! String || note.length > 500) {
+          throw const FormatException('Ghi chú phản hồi không hợp lệ.');
+        }
+        if ({
+              WorkflowAction.requestChanges,
+              WorkflowAction.decline,
+              WorkflowAction.reportIssue,
+              WorkflowAction.requestCancel,
+            }.contains(action) &&
+            note.trim().isEmpty) {
+          throw const FormatException('Thiếu nội dung phản hồi/lý do.');
+        }
+        detailsHash = hash.canonicalObjectHash(item);
+      } else if ({
+        WorkflowAction.requestChanges,
+        WorkflowAction.decline,
+        WorkflowAction.reportIssue,
+        WorkflowAction.requestCancel,
+      }.contains(action)) {
+        throw const FormatException('Thiếu phản hồi của các bên.');
+      }
     }
     final expected = <String, dynamic>{
       'domain': 'civiltrust-workflow-event/1',
@@ -116,32 +164,35 @@ Future<void> validateWorkflow(
     if (signatures[role.name] != null && identityKey != key) {
       throw const FormatException('Khóa hành động không khớp người ký.');
     }
-    state = WorkflowRules.next(
+    final nextState = WorkflowRules.next(
       state,
       role,
       creator,
       action,
       payerProposal: payer,
+      hasPendingIssue: hasPendingIssue,
+      previousState: preCancelState,
+      cancelRequestedBy: cancelBy,
     );
+    if (action == WorkflowAction.requestCancel) {
+      preCancelState = state;
+      cancelBy = role;
+    } else if (action == WorkflowAction.acceptCancel ||
+        action == WorkflowAction.rejectCancel) {
+      preCancelState = null;
+      cancelBy = null;
+    } else if (action == WorkflowAction.reportIssue) {
+      hasPendingIssue = true;
+    } else if (action == WorkflowAction.reportTransfer && hasPendingIssue) {
+      hasPendingIssue = false;
+    }
+    state = nextState;
     previous = workflowEventHash(event);
   }
-  if (session.transfer != null &&
-      (!payer ||
-          !session.events.any(
-            (e) => (e['body'] as Map)['action'] == 'reportTransfer',
-          ))) {
-    throw const FormatException('Thông báo chuyển khoản không có event.');
+  if (transferIndex != allTransfers.length) {
+    throw const FormatException('Thông báo chuyển khoản không khớp event.');
   }
-  if (session.response != null &&
-      (!payer ||
-          session.events
-                  .where(
-                    (e) =>
-                        (e['body'] as Map)['action'] ==
-                        session.response!['action'],
-                  )
-                  .length !=
-              1)) {
+  if (responseIndex != allResponses.length) {
     throw const FormatException('Phản hồi không khớp event.');
   }
   if (payer &&

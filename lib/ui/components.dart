@@ -13,16 +13,16 @@ class StatusChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
     decoration: BoxDecoration(
-      color: tone.background,
+      color: tone.bg(context),
       borderRadius: BorderRadius.circular(999),
-      border: Border.all(color: tone.border),
+      border: Border.all(color: tone.bd(context)),
     ),
     child: Text(
       label,
       style: TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w700,
-        color: tone.foreground,
+        color: tone.fg(context),
       ),
     ),
   );
@@ -47,7 +47,11 @@ class EmptyState extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
     child: Column(
       children: [
-        Icon(icon, size: 44, color: AppColors.inkMuted),
+        Icon(
+          icon,
+          size: 44,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
         const SizedBox(height: 10),
         Text(
           title,
@@ -59,7 +63,9 @@ class EmptyState extends StatelessWidget {
           Text(
             message!,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.inkMuted),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
         if (action != null) ...[const SizedBox(height: 14), action!],
@@ -102,11 +108,12 @@ class _TimelineRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final color = entry.done
-        ? AppTone.success.foreground
+        ? AppTone.success.fg(context)
         : entry.current
-        ? AppColors.primary
-        : AppColors.border;
+        ? scheme.primary
+        : scheme.outline;
     final state = entry.done
         ? 'đã xong'
         : entry.current
@@ -128,7 +135,7 @@ class _TimelineRow extends StatelessWidget {
                     height: 22,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: entry.done ? color : Colors.white,
+                      color: entry.done ? color : scheme.surface,
                       border: Border.all(color: color, width: 2),
                     ),
                     child: entry.done
@@ -151,8 +158,8 @@ class _TimelineRow extends StatelessWidget {
                       child: Container(
                         width: 2,
                         color: entry.done
-                            ? AppTone.success.border
-                            : AppColors.border,
+                            ? AppTone.success.bd(context)
+                            : scheme.outline,
                       ),
                     ),
                 ],
@@ -172,16 +179,16 @@ class _TimelineRow extends StatelessWidget {
                             ? FontWeight.w700
                             : FontWeight.w500,
                         color: entry.done || entry.current
-                            ? AppColors.ink
-                            : AppColors.inkMuted,
+                            ? scheme.onSurface
+                            : scheme.onSurfaceVariant,
                       ),
                     ),
                     if (entry.at != null)
                       Text(
                         DisplayFormatters.dateTime(entry.at!),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: AppColors.inkMuted,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                   ],

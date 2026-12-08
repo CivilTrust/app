@@ -9,6 +9,9 @@ enum WorkflowAction {
   requestChanges,
   decline,
   reportIssue,
+  requestCancel,
+  acceptCancel,
+  rejectCancel,
 }
 
 class WorkflowRules {
@@ -27,6 +30,24 @@ class WorkflowRules {
     return PartyRole.values.byName(draft.fields['creatorRole']!);
   }
 
+  /// Derives the pre-cancellation signing state deterministically from signatures.
+  static AgreementState stateBeforeCancel(SigningSession session) {
+    if (session.partyA != null && session.partyB != null) {
+      return AgreementState.bothSigned;
+    }
+    if (session.partyA != null) return AgreementState.partyASigned;
+    if (session.partyB != null) return AgreementState.partyBSigned;
+    return AgreementState.contentFrozen;
+  }
+
+  static PartyRole? cancelRequester(SigningSession session) {
+    if (session.state != AgreementState.cancelRequested) return null;
+    final by = session.response?['by']?.toString();
+    if (by == PartyRole.partyA.name) return PartyRole.partyA;
+    if (by == PartyRole.partyB.name) return PartyRole.partyB;
+    return null;
+  }
+
   /// Business roles never follow the transport owner flag. Money is B -> A.
   static AgreementState next(
     AgreementState state,
@@ -34,6 +55,9 @@ class WorkflowRules {
     PartyRole creatorRole,
     WorkflowAction action, {
     bool payerProposal = false,
+    bool hasPendingIssue = false,
+    AgreementState? previousState,
+    PartyRole? cancelRequestedBy,
   }) {
     final first = payerProposal ? PartyRole.partyA : creatorRole;
     switch (action) {
@@ -56,7 +80,11 @@ class WorkflowRules {
           return AgreementState.bothSigned;
         }
       case WorkflowAction.reportTransfer:
-        if (state == AgreementState.bothSigned && actor == PartyRole.partyB) {
+        if (actor == PartyRole.partyB &&
+            (state == AgreementState.bothSigned ||
+                (payerProposal &&
+                    state == AgreementState.paymentPending &&
+                    hasPendingIssue))) {
           return AgreementState.paymentPending;
         }
       case WorkflowAction.confirmReceived:
@@ -76,8 +104,28 @@ class WorkflowRules {
       case WorkflowAction.reportIssue:
         if (payerProposal &&
             state == AgreementState.paymentPending &&
+            !hasPendingIssue &&
             actor == PartyRole.partyA) {
           return state;
+        }
+      case WorkflowAction.requestCancel:
+        if (const {
+          AgreementState.contentFrozen,
+          AgreementState.partyASigned,
+          AgreementState.partyBSigned,
+          AgreementState.bothSigned,
+        }.contains(state)) {
+          return AgreementState.cancelRequested;
+        }
+      case WorkflowAction.acceptCancel:
+        if (state == AgreementState.cancelRequested &&
+            (cancelRequestedBy == null || cancelRequestedBy != actor)) {
+          return AgreementState.cancelled;
+        }
+      case WorkflowAction.rejectCancel:
+        if (state == AgreementState.cancelRequested &&
+            (cancelRequestedBy == null || cancelRequestedBy != actor)) {
+          return previousState ?? AgreementState.contentFrozen;
         }
     }
     throw const FormatException(
@@ -88,7 +136,7 @@ class WorkflowRules {
   static String status(SigningSession session) => switch (session.state) {
     AgreementState.draft =>
       isPayerProposal(session.draft)
-          ? 'Đề xuất của B — chờ A đọc danh tính mock và bổ sung tài khoản'
+          ? 'Đề xuất của B — chờ A nhập thông tin và bổ sung tài khoản'
           : 'Đề xuất — chờ A xác nhận thông tin nhận tiền',
     AgreementState.contentFrozen =>
       'Đã khóa — chờ ${firstSigner(session.draft).label} ký trước',
@@ -100,12 +148,15 @@ class WorkflowRules {
     AgreementState.bothSigned => 'Đủ hai chữ ký — chờ B báo chuyển',
     AgreementState.paymentPending =>
       session.response?['action'] == 'reportIssue'
-          ? 'A báo chưa thấy tiền/có sai lệch — chưa xác nhận nhận đủ'
+          ? 'A báo chưa thấy tiền/có sai lệch — B có thể gửi lại thông tin chuyển khoản'
           : 'B đã báo chuyển — chờ A xác nhận',
     AgreementState.paymentConfirmed => 'A tự xác nhận nhận tiền',
     AgreementState.changesRequested =>
       'A đề nghị chỉnh sửa — cần đề xuất thay thế',
     AgreementState.declined => 'A đã từ chối đề xuất',
+    AgreementState.cancelRequested =>
+      '${cancelRequester(session)?.label ?? 'Một bên'} đề nghị hủy thỏa thuận — chờ bên kia xác nhận',
+    AgreementState.cancelled => 'Hai bên đã đồng thuận hủy thỏa thuận',
     _ => 'Hồ sơ bằng chứng',
   };
 }

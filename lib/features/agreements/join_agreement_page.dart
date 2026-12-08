@@ -11,6 +11,7 @@ import '../../core/encoding/encoding_utils.dart';
 import '../../core/formatting/display_formatters.dart';
 import '../../core/models/agreement.dart';
 import '../../core/models/identity_evidence.dart';
+import '../../core/models/party_role.dart';
 import '../identity/identity_service.dart';
 import '../identity/identity_context.dart';
 import '../payment/payment_qr_card.dart';
@@ -290,9 +291,15 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
             constraints: const BoxConstraints(maxHeight: 480),
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: const Color(0xfffffdf7),
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? AppDarkColors.paper
+                  : const Color(0xfffffdf7),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xffe7dfcc)),
+              border: Border.all(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? AppDarkColors.border
+                    : const Color(0xffe7dfcc),
+              ),
             ),
             child: SingleChildScrollView(
               child: SelectableText(
@@ -322,9 +329,7 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                session!.draft.templateId == 'loan-v1'
-                    ? 'Vai trò: Bên B · Bên cho vay'
-                    : 'Vai trò: Bên B · Bên đặt cọc',
+                'Vai trò: Bên B · ${PartyRole.partyB.businessLabel(session!.draft.templateId)}',
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               Text(
@@ -397,15 +402,13 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
   Widget _identityStep() => Column(
     children: [
       SectionCard(
-        title: session!.draft.templateId == 'loan-v1'
-            ? 'Bên B · Bên cho vay'
-            : 'Bên B · Bên đặt cọc',
+        title:
+            'Bên B · ${PartyRole.partyB.businessLabel(session!.draft.templateId)}',
         icon: Icons.badge_outlined,
         child: IdentitySummary(
           identity: identityB!.toJson(),
-          role: session!.draft.templateId == 'loan-v1'
-              ? 'Bên B · Bên cho vay'
-              : 'Bên B · Bên đặt cọc',
+          role:
+              'Bên B · ${PartyRole.partyB.businessLabel(session!.draft.templateId)}',
         ),
       ),
       const SizedBox(height: 12),

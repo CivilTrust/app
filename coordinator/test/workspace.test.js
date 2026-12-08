@@ -76,8 +76,34 @@ test('new B proposal: A signs first, original artifact required and immutable, p
   assert.equal((await act('partyB','reportTransfer')).status,200);
   assert.equal((await act('partyA','reportIssue')).status,200);
   assert.equal((await act('partyA','reportIssue')).status,409);
+  assert.equal((await act('partyB','reportTransfer')).status,200);
+  assert.equal((await act('partyA','reportIssue')).status,200);
   assert.equal((await act('partyB','confirmReceived')).status,400);
   assert.equal((await act('partyA','confirmReceived')).status,200);
   assert.equal((await act('partyB','publishArtifact',true)).status,403);
   assert.equal((await act('partyA','publishArtifact',true)).status,200);
+});
+
+test('mutual cancel before payment: reject restores signing, accept closes', async () => {
+  const keys={partyA:pair(),partyB:pair()},id=token(),ownerToken=token(),participantToken=token();
+  const packet={domain:'civiltrust-workspace-create/1',id,creatorRole:'partyA',publicKey:keys.partyA.public};
+  const body={...packet,ownerToken,participantToken,createSignature:sign(null,Buffer.from(canon(packet)),keys.partyA.privateKey).toString('base64url'),encryptedPayload:box()};
+  assert.equal((await post('/v2/sessions',body)).status,201);
+  let version=1;
+  const act=async(role,action)=>{
+    const encryptedPayload=box();
+    const p={domain:'civiltrust-workspace-request/1',sessionId:id,role,action,expectedVersion:version,draftDigest:'0x'+'a'.repeat(64),payloadSha256:sha(encryptedPayload),artifactSha256:''};
+    const response=await post(`/v2/sessions/${id}/actions`,{packet:p,publicKey:keys[role].public,signature:sign(null,Buffer.from(canon(p)),keys[role].privateKey).toString('base64url'),encryptedPayload},role==='partyA'?ownerToken:participantToken);
+    if(response.status===200)version++;
+    return response;
+  };
+  assert.equal((await act('partyA','approve')).status,200);
+  assert.equal((await act('partyA','sign')).status,200);
+  assert.equal((await act('partyA','requestCancel')).status,200);
+  assert.equal((await act('partyA','acceptCancel')).status,400);
+  assert.equal((await act('partyB','rejectCancel')).status,200);
+  assert.equal((await act('partyB','sign')).status,200);
+  assert.equal((await act('partyB','requestCancel')).status,200);
+  assert.equal((await act('partyA','acceptCancel')).status,200);
+  assert.equal((await act('partyB','reportTransfer')).status,400);
 });

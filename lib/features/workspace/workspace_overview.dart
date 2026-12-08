@@ -37,6 +37,7 @@ String _actionText(WorkflowAction action, bool payer) => switch (action) {
   WorkflowAction.reportTransfer => 'Chuyển khoản rồi báo đã chuyển',
   WorkflowAction.confirmReceived =>
     'Kiểm tra app ngân hàng và xác nhận đã nhận tiền',
+  WorkflowAction.acceptCancel => 'Phản hồi đề nghị hủy hợp đồng',
   _ => 'Xử lý hợp đồng',
 };
 
@@ -50,6 +51,7 @@ String _waitingText(WorkflowAction action, PartyRole other, bool payer) =>
       WorkflowAction.reportTransfer => 'Chờ ${other.label} chuyển khoản',
       WorkflowAction.confirmReceived =>
         'Chờ ${other.label} xác nhận đã nhận tiền',
+      WorkflowAction.acceptCancel => 'Chờ ${other.label} phản hồi đề nghị hủy',
       _ => 'Chờ ${other.label}',
     };
 
@@ -58,9 +60,15 @@ const _mainActions = [
   WorkflowAction.sign,
   WorkflowAction.reportTransfer,
   WorkflowAction.confirmReceived,
+  WorkflowAction.acceptCancel,
 ];
 
 WorkflowAction? _allowed(SigningSession session, PartyRole role) {
+  final hasPendingIssue = session.response?['action'] == 'reportIssue';
+  final cancelBy = WorkflowRules.cancelRequester(session);
+  final prev = session.state == AgreementState.cancelRequested
+      ? WorkflowRules.stateBeforeCancel(session)
+      : null;
   for (final action in _mainActions) {
     try {
       WorkflowRules.next(
@@ -69,6 +77,9 @@ WorkflowAction? _allowed(SigningSession session, PartyRole role) {
         WorkflowRules.creator(session.draft),
         action,
         payerProposal: WorkflowRules.isPayerProposal(session.draft),
+        hasPendingIssue: hasPendingIssue,
+        previousState: prev,
+        cancelRequestedBy: cancelBy,
       );
       return action;
     } on FormatException {
@@ -98,6 +109,13 @@ RecordOverview overviewOf(Map<String, dynamic> record, SigningSession session) {
       bucket: RecordBucket.done,
       headline: 'Bên A đề nghị chỉnh sửa',
       detail: 'Bên B tạo đề xuất thay thế từ nội dung này.',
+    );
+  }
+  if (session.state == AgreementState.cancelled) {
+    return const RecordOverview(
+      bucket: RecordBucket.done,
+      headline: 'Hai bên đã đồng thuận hủy',
+      detail: 'Thỏa thuận đã đóng trước khi thanh toán.',
     );
   }
   if (record['version'] == 0) {
@@ -200,11 +218,19 @@ List<TimelineEntry> timelineOf(
     AgreementState.bothSigned => 4,
     AgreementState.paymentPending => 5,
     AgreementState.paymentConfirmed => finalized ? 7 : 6,
+    AgreementState.cancelRequested =>
+      session.partyA != null && session.partyB != null
+          ? 4
+          : session.partyA != null || session.partyB != null
+          ? 3
+          : 2,
+    AgreementState.cancelled => 2,
     _ => finalized ? 7 : 6,
   };
   final closed =
       session.state == AgreementState.declined ||
-      session.state == AgreementState.changesRequested;
+      session.state == AgreementState.changesRequested ||
+      session.state == AgreementState.cancelled;
   return [
     for (var i = 0; i < labels.length; i++)
       TimelineEntry(

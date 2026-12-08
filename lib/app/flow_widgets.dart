@@ -18,7 +18,7 @@ class FlowHeader extends StatelessWidget {
         Text(
           subtitle,
           style: Theme.of(context).textTheme.bodyLarge
-              ?.copyWith(color: AppColors.inkMuted),
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       ],
     ),
@@ -186,16 +186,16 @@ class IdentitySummary extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: tone.background,
+        color: tone.bg(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tone.border),
+        border: Border.all(color: tone.bd(context)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           CircleAvatar(
-            backgroundColor: tone.border,
-            child: Icon(Icons.person_outline, color: tone.foreground),
+            backgroundColor: tone.bd(context),
+            child: Icon(Icons.person_outline, color: tone.fg(context)),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -221,7 +221,7 @@ class IdentitySummary extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(tone.icon, size: 17, color: tone.foreground),
+                    Icon(tone.icon, size: 17, color: tone.fg(context)),
                     const SizedBox(width: 5),
                     Expanded(
                       child: Text(
@@ -231,7 +231,7 @@ class IdentitySummary extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: tone.foreground,
+                          color: tone.fg(context),
                         ),
                       ),
                     ),
@@ -266,14 +266,14 @@ class TrustNotice extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: tone.background,
+        color: tone.bg(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tone.border),
+        border: Border.all(color: tone.bd(context)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(tone.icon, color: tone.foreground),
+          Icon(tone.icon, color: tone.fg(context)),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -283,11 +283,16 @@ class TrustNotice extends StatelessWidget {
                   title,
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: tone.foreground,
+                    color: tone.fg(context),
                   ),
                 ),
                 const SizedBox(height: 3),
-                Text(message, style: const TextStyle(color: AppColors.ink)),
+                Text(
+                  message,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
               ],
             ),
           ),
@@ -326,20 +331,20 @@ class StatusMessage extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 10),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: tone.background,
+        color: tone.bg(context),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: tone.border),
+        border: Border.all(color: tone.bd(context)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(tone.icon, size: 20, color: tone.foreground),
+          Icon(tone.icon, size: 20, color: tone.fg(context)),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
               style: TextStyle(
-                color: tone.foreground,
+                color: tone.fg(context),
                 fontWeight: FontWeight.w600,
               ),
             ),

@@ -41,7 +41,7 @@ class LegalDocumentPage extends StatelessWidget {
             Text(
               document.version,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.inkMuted,
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 16),
@@ -169,23 +169,23 @@ class IdentityDataNotice extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: AppTone.info.background,
+      color: AppTone.info.bg(context),
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: AppTone.info.border),
+      border: Border.all(color: AppTone.info.bd(context)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            Icon(Icons.privacy_tip_outlined, color: AppTone.info.foreground),
+            Icon(Icons.privacy_tip_outlined, color: AppTone.info.fg(context)),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 'Thông báo xử lý dữ liệu cá nhân',
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
-                  color: AppTone.info.foreground,
+                  color: AppTone.info.fg(context),
                 ),
               ),
             ),

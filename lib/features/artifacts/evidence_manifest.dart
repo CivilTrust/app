@@ -8,6 +8,7 @@ class EvidenceManifest {
     required this.session,
     this.signedCommitment,
     this.merkleProof,
+    this.anchorProof,
     this.signedSnapshotHash,
   });
 
@@ -29,6 +30,9 @@ class EvidenceManifest {
           ? null
           : Map<String, dynamic>.from(json['signedCommitment'] as Map),
       merkleProof: (json['merkleProof'] as List?)?.cast<String>(),
+      anchorProof: json['anchorProof'] == null
+          ? null
+          : Map<String, dynamic>.from(json['anchorProof'] as Map),
       signedSnapshotHash: json['signedSnapshotHash'] as String?,
     );
   }
@@ -43,6 +47,7 @@ class EvidenceManifest {
   final SigningSession session;
   final Map<String, dynamic>? signedCommitment;
   final List<String>? merkleProof;
+  final Map<String, dynamic>? anchorProof;
   final String? signedSnapshotHash;
 
   Map<String, Object?> toJson() => {
@@ -52,6 +57,7 @@ class EvidenceManifest {
     'session': session.toJson(),
     'signedCommitment': signedCommitment,
     'merkleProof': merkleProof,
+    if (anchorProof != null) 'anchorProof': anchorProof,
     if (signedSnapshotHash != null) 'signedSnapshotHash': signedSnapshotHash,
   };
 }

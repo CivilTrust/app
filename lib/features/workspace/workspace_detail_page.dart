@@ -319,10 +319,34 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
         'Báo chưa thấy tiền?',
         [
           'Bên B nhận phản hồi rằng bạn chưa thấy tiền hoặc có sai lệch.',
-          'Hợp đồng vẫn ở trạng thái chờ xác nhận. Chỉ gửi được một lần.',
+          'Bên B có thể gửi lại thông tin hoặc chứng từ chuyển khoản.',
         ],
         'Gửi phản hồi',
         true,
+      ),
+      WorkflowAction.requestCancel => (
+        'Đề nghị hủy thỏa thuận?',
+        [
+          'Thỏa thuận tạm dừng ở trạng thái chờ bên kia xác nhận đồng ý hủy.',
+          'Bên kia có quyền đồng ý hủy hẳn hoặc từ chối để tiếp tục.',
+        ],
+        'Gửi đề nghị hủy',
+        true,
+      ),
+      WorkflowAction.acceptCancel => (
+        'Đồng ý hủy thỏa thuận?',
+        [
+          'Thỏa thuận sẽ đóng vĩnh viễn và không thể ký hay thanh toán tiếp.',
+          'Lịch sử các chữ ký trước đó vẫn được giữ lại làm bằng chứng.',
+        ],
+        'Xác nhận hủy',
+        true,
+      ),
+      WorkflowAction.rejectCancel => (
+        'Từ chối đề nghị hủy?',
+        ['Thỏa thuận quay lại bước đang thực hiện trước đó.'],
+        'Tiếp tục thỏa thuận',
+        false,
       ),
     };
     if (await confirmIrreversible(
@@ -892,8 +916,10 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
               child: const Text('B báo đã chuyển tiền (tự khai)'),
             ),
           if (payerProposal && allows(WorkflowAction.reportTransfer)) ...[
-            const Text(
-              'Chuyển khoản ngoài CivilTrust rồi quay lại báo chuyển. Mở QR không đồng nghĩa thanh toán thành công. Chứng từ là tùy chọn, chưa được ngân hàng kiểm chứng.',
+            Text(
+              current.response?['action'] == 'reportIssue'
+                  ? 'Bên A báo chưa thấy tiền/có sai lệch (${current.response?['note'] ?? ''}). Bạn có thể kiểm tra lại ngân hàng và gửi lại thông tin chuyển khoản hoặc chứng từ.'
+                  : 'Chuyển khoản ngoài CivilTrust rồi quay lại báo chuyển. Mở QR không đồng nghĩa thanh toán thành công. Chứng từ là tùy chọn, chưa được ngân hàng kiểm chứng.',
             ),
             TextField(
               controller: reference,
@@ -949,8 +975,10 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                       record['signedArtifactReady'] == true
                   ? () => confirmAndAct(WorkflowAction.reportTransfer)
                   : null,
-              child: const Text(
-                'B gửi thông báo chuyển khoản và lưu bằng chứng',
+              child: Text(
+                current.response?['action'] == 'reportIssue'
+                    ? 'B gửi lại thông báo chuyển khoản và lưu bằng chứng'
+                    : 'B gửi thông báo chuyển khoản và lưu bằng chứng',
               ),
             ),
           ],
@@ -1044,7 +1072,8 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                 onPressed: () => confirmAndAct(WorkflowAction.decline),
                 child: const Text('Từ chối đề xuất này'),
               ),
-            if (allows(WorkflowAction.reportIssue) && current.response == null)
+            if (allows(WorkflowAction.reportIssue) &&
+                current.response?['action'] != 'reportIssue')
               OutlinedButton(
                 onPressed: () => confirmAndAct(WorkflowAction.reportIssue),
                 child: const Text(
@@ -1052,8 +1081,77 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                 ),
               ),
           ],
-          if (current.response != null)
-            Text('Phản hồi A: ${current.response!['note']}'),
+          if (allows(WorkflowAction.requestCancel) ||
+              allows(WorkflowAction.acceptCancel) ||
+              allows(WorkflowAction.rejectCancel)) ...[
+            const SizedBox(height: 12),
+            SectionCard(
+              title: current.state == AgreementState.cancelRequested
+                  ? 'Đề nghị hủy thỏa thuận'
+                  : 'Hủy thỏa thuận trước thanh toán',
+              icon: Icons.cancel_outlined,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (allows(WorkflowAction.requestCancel)) ...[
+                    TextField(
+                      controller: feedback,
+                      maxLength: 500,
+                      decoration: const InputDecoration(
+                        labelText: 'Lý do đề nghị hủy (bắt buộc)',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: feedback,
+                      builder: (_, value, _) => OutlinedButton.icon(
+                        onPressed: busy || value.text.trim().isEmpty
+                            ? null
+                            : () => confirmAndAct(WorkflowAction.requestCancel),
+                        icon: const Icon(Icons.cancel_outlined),
+                        label: const Text('Đề nghị hai bên hủy thỏa thuận'),
+                      ),
+                    ),
+                  ],
+                  if (allows(WorkflowAction.acceptCancel) ||
+                      allows(WorkflowAction.rejectCancel)) ...[
+                    Text(
+                      '${WorkflowRules.cancelRequester(current)?.label ?? 'Bên kia'} đã đề nghị hủy thỏa thuận. Lý do: ${current.response?['note'] ?? ''}',
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (allows(WorkflowAction.acceptCancel))
+                          FilledButton(
+                            onPressed: busy
+                                ? null
+                                : () =>
+                                      confirmAndAct(WorkflowAction.acceptCancel),
+                            child: const Text('Đồng ý hủy'),
+                          ),
+                        if (allows(WorkflowAction.rejectCancel))
+                          OutlinedButton(
+                            onPressed: busy
+                                ? null
+                                : () =>
+                                      confirmAndAct(WorkflowAction.rejectCancel),
+                            child: const Text('Từ chối hủy · Tiếp tục'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          if (current.response != null &&
+              (current.response!['note']?.toString().trim().isNotEmpty ??
+                  false))
+            Text(
+              '${current.response!['by'] == 'partyB' ? 'Ghi chú B' : 'Phản hồi A'}: ${current.response!['note']}',
+            ),
           if (payerProposal && current.partyA != null && current.partyB != null)
             OutlinedButton(
               onPressed: busy
@@ -1112,11 +1210,54 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
               (local['archive'] as Map)['note']?.toString() ??
                   'Có ZIP lưu cục bộ.',
             ),
-            OutlinedButton(
-              onPressed: busy ? null : download,
-              child: const Text('Tải ZIP đã lưu trên thiết bị'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: busy ? null : download,
+                  child: const Text('Tải ZIP đã lưu trên thiết bị'),
+                ),
+                if (widget.config.notaryEnabled || widget.config.hasRegistry)
+                  OutlinedButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () => run(() async {
+                            final synced = await artifacts
+                                .syncProofAndCheckChain(widget.localId);
+                            message = synced.detail;
+                          }),
+                    icon: const Icon(Icons.verified_outlined),
+                    label: const Text('Kiểm tra Notary & Blockchain'),
+                  ),
+              ],
             ),
           ],
+          if (local['finalized'] == true &&
+              {'loan-v1', 'deposit-v1', 'lease-v1'}
+                  .contains(current.draft.templateId))
+            OutlinedButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => widget.copyDraft({
+                      'localId': 'draft:${createIdentityNonce()}',
+                      'kind': 'form',
+                      'creatorRole': role.other.name,
+                      'templateId': 'settlement-v1',
+                      'fields': {
+                        'referenceCode': agreementCode(current.draft.id),
+                        'settlementReason': current.draft.templateId == 'loan-v1'
+                            ? 'Hoàn trả khoản vay theo hợp đồng ${agreementCode(current.draft.id)}'
+                            : 'Hoàn trả / tất toán tiền cọc theo hợp đồng ${agreementCode(current.draft.id)}',
+                        'settlementAmount': current.draft.amountVnd.toString(),
+                      },
+                      'revision': 1,
+                      'supersedesAgreementId': current.draft.id,
+                    }),
+              icon: const Icon(Icons.task_alt_outlined),
+              label: const Text('Tạo biên bản tất toán / hoàn trả'),
+            ),
           TextButton(
             onPressed: busy
                 ? null

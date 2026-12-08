@@ -1,4 +1,4 @@
-enum ContractKind { deposit, loan }
+enum ContractKind { deposit, loan, lease, settlement }
 
 /// Input kind only drives UI/validation. Stored `fields` values keep the
 /// canonical v1 encoding (money as plain digits, dates as dd/mm/yyyy) so the

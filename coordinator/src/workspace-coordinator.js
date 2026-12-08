@@ -19,15 +19,18 @@ async function readBody(request) {
   for await (const chunk of request) { length += chunk.length; if (length > 16 * 1024 * 1024) throw new Error('Payload too large'); chunks.push(chunk); }
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-function next(phase, role, creator, action, payer = false) {
+function next(phase, role, creator, action, payer = false, extra = {}) {
   const first = payer ? 'partyA' : creator;
   if (action === 'approve' && phase === 'draft' && role === 'partyA') return 'contentFrozen';
   if (action === 'sign' && phase === 'contentFrozen' && role === first) return first === 'partyA' ? 'partyASigned' : 'partyBSigned';
   if (action === 'sign' && role !== first && ((phase === 'partyASigned' && first === 'partyA') || (phase === 'partyBSigned' && first === 'partyB'))) return 'bothSigned';
   if (payer && phase === 'draft' && role === 'partyA' && ['requestChanges','decline'].includes(action)) return action === 'decline' ? 'declined' : 'changesRequested';
   if (payer && phase === 'paymentPending' && role === 'partyA' && action === 'reportIssue') return phase;
-  if (action === 'reportTransfer' && role === 'partyB' && phase === 'bothSigned') return 'paymentPending';
+  if (action === 'reportTransfer' && role === 'partyB' && (phase === 'bothSigned' || (payer && phase === 'paymentPending' && extra.paymentIssue))) return 'paymentPending';
   if (action === 'confirmReceived' && role === 'partyA' && phase === 'paymentPending') return 'paymentConfirmed';
+  if (action === 'requestCancel' && ['contentFrozen', 'partyASigned', 'partyBSigned', 'bothSigned'].includes(phase)) return 'cancelRequested';
+  if (action === 'acceptCancel' && phase === 'cancelRequested' && extra.cancelBy && extra.cancelBy !== role) return 'cancelled';
+  if (action === 'rejectCancel' && phase === 'cancelRequested' && extra.cancelBy && extra.cancelBy !== role && extra.preCancelPhase) return extra.preCancelPhase;
   throw new Error('Action not allowed for this role/state');
 }
 
@@ -110,8 +113,18 @@ export function createWorkspaceCoordinator({store, legacy, allowedOrigins = null
         if (body.encryptedArtifact) return reply(400,{error:'Artifact requires publish action'});
         if(row.workflowProfile===payerProfile && packet.action==='reportTransfer' && !row.signedArtifact)return reply(409,{error:'Save original signed artifact before reporting transfer'});
         if(packet.action==='reportIssue' && row.paymentIssue)return reply(409,{error:'Payment issue already recorded'});
-        row.phase = next(row.phase,role,row.creatorRole,packet.action,row.workflowProfile===payerProfile);
+        if(packet.action==='reportTransfer' && row.phase==='paymentPending' && (row.transferResubmits||0)>=3)return reply(409,{error:'Transfer resubmit limit reached'});
+        if(packet.action==='requestCancel' && (row.cancelCount||0)>=4)return reply(409,{error:'Cancel request limit reached'});
+        const prevPhase = row.phase;
+        row.phase = next(row.phase,role,row.creatorRole,packet.action,row.workflowProfile===payerProfile,{
+          paymentIssue: !!row.paymentIssue,
+          cancelBy: row.cancelBy,
+          preCancelPhase: row.preCancelPhase,
+        });
         if(packet.action==='reportIssue')row.paymentIssue=true;
+        if(packet.action==='reportTransfer' && prevPhase==='paymentPending'){row.paymentIssue=false;row.transferResubmits=(row.transferResubmits||0)+1;}
+        if(packet.action==='requestCancel'){row.preCancelPhase=prevPhase;row.cancelBy=role;row.cancelCount=(row.cancelCount||0)+1;}
+        if(packet.action==='acceptCancel'||packet.action==='rejectCancel'){delete row.preCancelPhase;delete row.cancelBy;}
       }
       if (packet.action === 'approve') row.frozenDigest = packet.draftDigest;
       if (!owner) row.participantKey = publicKey;

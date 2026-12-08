@@ -1,34 +1,16 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/flow_widgets.dart';
 import '../../core/config/app_config.dart';
 import '../../core/crypto/hash_service.dart';
-import '../notary/sct_verification_text.dart';
-import '../notary/sct_verifier.dart';
 import '../signing/mock_party_signer.dart';
-import '../../core/models/party_signature.dart';
-import '../../core/models/identity_evidence.dart';
 import '../signing/session_validator.dart';
 import 'artifact_service.dart';
-import 'evidence_manifest.dart';
+import 'bundle_verifier.dart';
 
-enum VerificationLevel {
-  valid,
-  invalid,
-  present,
-  unavailable,
-  notChecked,
-  notConfigured,
-  unsupported,
-}
-
-class VerificationResult {
-  const VerificationResult(this.label, this.detail, this.level);
-  final String label;
-  final String detail;
-  final VerificationLevel level;
-}
+export 'bundle_verifier.dart';
 
 class VerifyBundlePage extends StatefulWidget {
   const VerifyBundlePage({required this.config, super.key});
@@ -40,8 +22,10 @@ class VerifyBundlePage extends StatefulWidget {
 
 class _VerifyBundlePageState extends State<VerifyBundlePage> {
   List<VerificationResult> results = const [];
+  ArtifactBundle? bundle;
   String? documentHash;
   String? error;
+  String? onlineNote;
   var busy = false;
 
   Future<void> verify() async {
@@ -53,20 +37,24 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
     setState(() {
       busy = true;
       error = null;
+      onlineNote = null;
+      bundle = null;
       documentHash = null;
       results = const [];
     });
     try {
-      final manifest = ArtifactService(const HashService())
-          .importZip(await picked.readAsBytes());
+      final restored = ArtifactService(
+        const HashService(),
+      ).restoreBundle(await picked.readAsBytes());
       await SessionValidator(
         const HashService(),
         MockPartySigner(),
-      ).validate(manifest.session, requirePartyB: true);
+      ).validate(restored.evidence.session, requirePartyB: true);
       if (!mounted) return;
       setState(() {
-        documentHash = manifest.documentHash;
-        results = verificationResultsFor(manifest, widget.config);
+        bundle = restored;
+        documentHash = restored.evidence.documentHash;
+        results = verificationResultsFor(restored.evidence, widget.config);
       });
     } catch (exception) {
       if (!mounted) return;
@@ -85,162 +73,147 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-    children: [
-      const FlowHeader(
-        title: 'Kiểm chứng hồ sơ',
-        subtitle: 'Kiểm tra cục bộ từng lớp bằng chứng. Tệp không được upload lên coordinator.',
-      ),
-      SectionCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const TrustNotice(
-              title: 'Không phải kết luận pháp lý',
-              message:
-                  'Kết quả dưới đây chỉ mô tả phép kiểm kỹ thuật đã thực sự chạy. '
-                  'CivilTrust không phải dịch vụ công chứng.',
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: busy ? null : verify,
-              icon: const Icon(Icons.folder_zip),
-              label: const Text('Chọn hồ sơ CivilTrust ZIP'),
-            ),
-            if (busy) ...[
-              const SizedBox(height: 12),
-              const LinearProgressIndicator(),
-            ],
-            if (error != null) ...[
-              const SizedBox(height: 12),
-              Text(error!, style: TextStyle(color: Colors.red.shade700)),
-            ],
-            if (documentHash != null) ...[
-              const SizedBox(height: 14),
-              SelectableText(
-                'Hash PDF: $documentHash',
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-              ),
-            ],
-          ],
-        ),
-      ),
-      if (results.isNotEmpty) ...[
-        const SizedBox(height: 16),
-        SectionCard(
-          title: 'Kết quả theo từng lớp',
-          icon: Icons.fact_check_outlined,
-          child: Column(
-            children: [for (final result in results) _ResultTile(result)],
-          ),
-        ),
-      ],
-    ],
-  );
-}
+  Future<void> verifyOnline() async {
+    final current = bundle;
+    if (current == null || busy) return;
+    setState(() {
+      busy = true;
+      onlineNote = null;
+    });
+    try {
+      final outcome = await verifyManifestOnline(
+        current.evidence,
+        widget.config,
+      );
+      var updated = current;
+      if (outcome.merkleProof != null) {
+        updated = ArtifactService(const HashService()).attachProof(
+          current,
+          merkleProof: outcome.merkleProof!,
+          anchorProof: outcome.anchorProof,
+        );
+      }
+      final base = verificationResultsFor(updated.evidence, widget.config);
+      final merged = [
+        for (final row in base)
+          if (row.label == 'Merkle proof')
+            outcome.merkleResult
+          else if (row.label == 'Blockchain')
+            outcome.blockchainResult
+          else
+            row,
+      ];
+      if (!mounted) return;
+      setState(() {
+        bundle = updated;
+        results = merged;
+        onlineNote = outcome.summary;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => onlineNote = 'Không thể kiểm tra online: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
-List<VerificationResult> verificationResultsFor(
-  EvidenceManifest manifest,
-  AppConfig config,
-) => [
-  VerificationResult(
-    'Hash PDF',
-    'Khớp agreement.pdf trong ZIP.',
-    VerificationLevel.valid,
-  ),
-  VerificationResult(
-    'Evidence ${manifest.schema}',
-    'Canonical evidence hash khớp dữ liệu phiên.',
-    VerificationLevel.valid,
-  ),
-  VerificationResult(
-    'Chữ ký Bên A',
-    _signatureText(manifest.session.partyA),
-    VerificationLevel.valid,
-  ),
-  VerificationResult(
-    'Chữ ký Bên B',
-    _signatureText(manifest.session.partyB),
-    VerificationLevel.valid,
-  ),
-  VerificationResult(
-    'Xác thực CCCD / chủ thẻ',
-    'Bên A: ${_assurance(manifest.session.partyA)}. Bên B: ${_assurance(manifest.session.partyB)}. '
-        'Ứng dụng không xác thực CCCD thật bằng chip hay với cơ quan cấp; chữ ký không chứng minh người ký là chủ giấy tờ. Offline không kiểm được challenge đã dùng trên toàn hệ thống.',
-    VerificationLevel.notConfigured,
-  ),
-  VerificationResult(
-    'Xác nhận nhận tiền',
-    manifest.session.payment == null
-        ? 'Không có trong evidence.'
-        : 'Có xác nhận thủ công của Bên A; chưa được ngân hàng kiểm chứng.',
-    manifest.session.payment == null
-        ? VerificationLevel.unavailable
-        : VerificationLevel.present,
-  ),
-  if (manifest.session.transfer != null)
-    VerificationResult(
-      'Chứng từ chuyển khoản',
-      manifest.session.transfer!['attachment'] == null
-          ? 'B tự báo chuyển, không có tệp đính kèm; chưa được ngân hàng kiểm chứng.'
-          : 'Có chứng từ do B cung cấp; hash được kiểm cùng evidence, không chứng minh tiền đã đến.',
-      VerificationLevel.present,
-    ),
-  sctVerificationResultFor(
-    manifest.signedCommitment,
-    documentHash: manifest.documentHash,
-    config: config,
-  ),
-  VerificationResult(
-    'Merkle proof',
-    manifest.merkleProof == null
-        ? 'Chưa có proof trong evidence.'
-        : 'Có proof nhưng client chưa thực hiện phép kiểm Merkle.',
-    manifest.merkleProof == null
-        ? VerificationLevel.unavailable
-        : VerificationLevel.notChecked,
-  ),
-  VerificationResult(
-    'Blockchain',
-    config.hasRegistry
-        ? 'Đã có địa chỉ registry nhưng app chưa gọi RPC để kiểm chứng.'
-        : 'Chưa cấu hình địa chỉ registry.',
-    config.hasRegistry
-        ? VerificationLevel.notChecked
-        : VerificationLevel.notConfigured,
-  ),
-];
-
-VerificationResult sctVerificationResultFor(
-  Object? sct, {
-  required String documentHash,
-  required AppConfig config,
-}) {
-  if (sct == null) {
-    return const VerificationResult(
-      'SCT Notary',
-      'ZIP không có SCT.',
-      VerificationLevel.unavailable,
+  Future<void> saveUpdatedZip() async {
+    final current = bundle;
+    if (current == null) return;
+    await FileSaver.instance.saveFile(
+      name: 'civiltrust-${current.evidence.session.draft.id}-verified',
+      bytes: current.zip,
+      fileExtension: 'zip',
+      mimeType: MimeType.zip,
     );
   }
-  final result = const SctVerifier().verifyJson(
-    sct,
-    documentHash: documentHash,
-    policy: config.sctTrustPolicy,
-  );
-  final level = switch (result.status) {
-    SctVerificationStatus.valid => VerificationLevel.valid,
-    SctVerificationStatus.invalid => VerificationLevel.invalid,
-    SctVerificationStatus.unsupported => VerificationLevel.unsupported,
-    SctVerificationStatus.notConfigured => VerificationLevel.notConfigured,
-  };
-  return VerificationResult(
-    'SCT Notary · ${sctVerificationLabel(result)}',
-    sctVerificationDetail(result),
-    level,
-  );
+
+  @override
+  Widget build(BuildContext context) {
+    final canCheckOnline =
+        bundle != null &&
+        (widget.config.notaryEnabled || widget.config.hasRegistry);
+    final hasProof = bundle?.evidence.merkleProof != null;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+      children: [
+        const FlowHeader(
+          title: 'Kiểm chứng hồ sơ',
+          subtitle:
+              'Kiểm tra cục bộ từng lớp bằng chứng. Tệp hợp đồng không được upload lên máy chủ.',
+        ),
+        SectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const TrustNotice(
+                title: 'Không phải kết luận pháp lý',
+                message:
+                    'Kết quả dưới đây chỉ mô tả phép kiểm kỹ thuật đã thực sự chạy. '
+                    'CivilTrust không phải dịch vụ công chứng.',
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: busy ? null : verify,
+                icon: const Icon(Icons.folder_zip),
+                label: const Text('Chọn hồ sơ CivilTrust ZIP'),
+              ),
+              if (canCheckOnline) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : verifyOnline,
+                  icon: const Icon(Icons.verified_user_outlined),
+                  label: const Text(
+                    'Kiểm tra thêm với Notary & Blockchain (chỉ gửi mã băm)',
+                  ),
+                ),
+              ],
+              if (hasProof) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : saveUpdatedZip,
+                  icon: const Icon(Icons.download_outlined),
+                  label: const Text('Tải ZIP đã đính kèm Merkle proof'),
+                ),
+              ],
+              if (busy) ...[
+                const SizedBox(height: 12),
+                const LinearProgressIndicator(),
+              ],
+              if (error != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+              if (onlineNote != null) ...[
+                const SizedBox(height: 12),
+                StatusMessage(onlineNote!),
+              ],
+              if (documentHash != null) ...[
+                const SizedBox(height: 14),
+                SelectableText(
+                  'Hash PDF: $documentHash',
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (results.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          SectionCard(
+            title: 'Kết quả theo từng lớp',
+            icon: Icons.fact_check_outlined,
+            child: Column(
+              children: [for (final result in results) _ResultTile(result)],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 class _ResultTile extends StatelessWidget {
@@ -300,20 +273,4 @@ class _ResultTile extends StatelessWidget {
       ),
     );
   }
-}
-
-String _assurance(PartySignature? signature) {
-  if (signature == null) return 'chưa có';
-  try {
-    return IdentityEvidence.fromJson(signature.identity).assuranceLabel;
-  } catch (_) {
-    return 'không đọc được';
-  }
-}
-
-String _signatureText(PartySignature? signature) {
-  if (signature?.schemaVersion != 2) {
-    return 'Chữ ký demo v1 trên draft; identity đính kèm chưa được ràng buộc mật mã.';
-  }
-  return 'Chữ ký điện tử v2 ràng buộc draft, vai trò và thông tin danh tính (${_assurance(signature).toLowerCase()}); không xác thực CCCD thật và không phải chữ ký số được chứng thực.';
 }

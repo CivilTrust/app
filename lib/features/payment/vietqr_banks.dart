@@ -55,6 +55,14 @@ const vietQrBanks = [
   VietQrBank('970419', 'NCB', 'Ngân hàng TMCP Quốc Dân'),
   VietQrBank('970400', 'Saigonbank', 'Ngân hàng TMCP Sài Gòn Công Thương'),
   VietQrBank('970433', 'VietBank', 'Ngân hàng TMCP Việt Nam Thương Tín'),
+  VietQrBank('546034', 'Cake by VPBank', 'Ngân hàng số Cake by VPBank'),
+  VietQrBank('963388', 'Timo', 'Ngân hàng số Timo by BVBank'),
+  VietQrBank('970424', 'Shinhan Bank', 'Ngân hàng TNHH MTV Shinhan Việt Nam'),
+  VietQrBank('970457', 'Woori Bank', 'Ngân hàng TNHH MTV Woori Việt Nam'),
+  VietQrBank('422589', 'CIMB', 'Ngân hàng TNHH MTV CIMB Việt Nam'),
+  VietQrBank('458761', 'HSBC', 'Ngân hàng TNHH MTV HSBC Việt Nam'),
+  VietQrBank('970410', 'Standard Chartered', 'Ngân hàng TNHH MTV Standard Chartered Việt Nam'),
+  VietQrBank('970458', 'UOB', 'Ngân hàng TNHH MTV UOB Việt Nam'),
 ];
 
 VietQrBank? bankByBin(String bin) {

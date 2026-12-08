@@ -6,6 +6,7 @@ import '../ui/app_theme.dart';
 import '../ui/components.dart';
 import '../ui/notifier.dart';
 import '../app/flow_widgets.dart';
+import '../app/route_sync.dart';
 import '../core/formatting/display_formatters.dart';
 import '../features/workspace/workspace_watcher.dart';
 import '../features/home/home_page.dart';
@@ -30,23 +31,49 @@ import '../core/models/agreement.dart';
 import '../core/models/identity_profile.dart';
 import '../features/sessions/session_models.dart';
 
-class CivilTrustApp extends StatelessWidget {
+class CivilTrustApp extends StatefulWidget {
   const CivilTrustApp({super.key});
+
+  @override
+  State<CivilTrustApp> createState() => _CivilTrustAppState();
+}
+
+class _CivilTrustAppState extends State<CivilTrustApp> {
+  ThemeMode _themeMode = ThemeMode.system;
+
+  void _cycleTheme() {
+    setState(() {
+      _themeMode = switch (_themeMode) {
+        ThemeMode.system => ThemeMode.dark,
+        ThemeMode.dark => ThemeMode.light,
+        ThemeMode.light => ThemeMode.system,
+      };
+    });
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
     title: 'CivilTrust',
     theme: buildAppTheme(),
+    darkTheme: buildDarkAppTheme(),
+    themeMode: _themeMode,
     locale: const Locale('vi', 'VN'),
     supportedLocales: const [Locale('vi', 'VN'), Locale('en')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    home: const CivilTrustHome(),
+    home: CivilTrustHome(themeMode: _themeMode, onCycleTheme: _cycleTheme),
   );
 }
 
 class CivilTrustHome extends StatefulWidget {
-  const CivilTrustHome({super.key});
+  const CivilTrustHome({
+    this.themeMode = ThemeMode.system,
+    this.onCycleTheme,
+    super.key,
+  });
+
+  final ThemeMode themeMode;
+  final VoidCallback? onCycleTheme;
 
   @override
   State<CivilTrustHome> createState() => _CivilTrustHomeState();
@@ -71,8 +98,27 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
     vault.addListener(changed);
     watcher.addListener(_watcherChanged);
     WidgetsBinding.instance.addObserver(this);
-    index = Uri.base.fragment.startsWith('join=') ? _joinTab : _homeTab;
+    final fragment = Uri.base.fragment;
+    index = _tabFromFragment(fragment);
   }
+
+  static int _tabFromFragment(String fragment) {
+    if (fragment.startsWith('join=') || fragment == '/join') return _joinTab;
+    return switch (fragment) {
+      '/create' => _createTab,
+      '/records' => _recordsTab,
+      '/verify' => _verifyTab,
+      _ => _homeTab,
+    };
+  }
+
+  static String _fragmentForTab(int tab) => switch (tab) {
+    _createTab => '/create',
+    _joinTab => '/join',
+    _recordsTab => '/records',
+    _verifyTab => '/verify',
+    _ => '/home',
+  };
 
   void changed() {
     if (mounted) setState(() {});
@@ -343,7 +389,10 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
       issues: issues,
       onDetails: openTools,
     );
-    void go(int tab) => setState(() => index = tab);
+    void go(int tab) {
+      setState(() => index = tab);
+      if (kIsWeb) replaceHashRoute(_fragmentForTab(tab));
+    }
     final pages = [
       HomePage(
         onCreate: () => go(_createTab),
@@ -386,7 +435,10 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
         child: IndexedStack(index: index, children: pages),
       ),
     );
-    void select(int value) => setState(() => index = value);
+    void select(int value) {
+      setState(() => index = value);
+      if (kIsWeb) replaceHashRoute(_fragmentForTab(value));
+    }
     return Title(
       title: watcher.unread == 0
           ? 'CivilTrust'
@@ -398,6 +450,20 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
           titleSpacing: 16,
           title: const _BrandTitle(),
           actions: [
+            if (widget.onCycleTheme != null)
+              IconButton(
+                tooltip: switch (widget.themeMode) {
+                  ThemeMode.system => 'Giao diện: Theo hệ thống',
+                  ThemeMode.light => 'Giao diện: Sáng',
+                  ThemeMode.dark => 'Giao diện: Tối',
+                },
+                onPressed: widget.onCycleTheme,
+                icon: Icon(switch (widget.themeMode) {
+                  ThemeMode.system => Icons.brightness_auto_outlined,
+                  ThemeMode.light => Icons.light_mode_outlined,
+                  ThemeMode.dark => Icons.dark_mode_outlined,
+                }),
+              ),
             IconButton(
               tooltip: watcher.unread == 0
                   ? 'Thông báo'

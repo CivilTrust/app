@@ -45,13 +45,15 @@ const termsOfUse = LegalDocument(
   version: LegalInfo.version,
   sections: [
     LegalSection('1. Phạm vi dịch vụ', [
-      'Ứng dụng hỗ trợ: chọn mẫu hợp đồng đặt cọc hoặc vay tiền, điền điều '
-          'khoản, khóa nội dung, để mỗi bên ký điện tử trên cùng một nội '
-          'dung, tạo VietQR để chuyển khoản và xuất gói bằng chứng (PDF và '
-          'tệp kiểm chứng).',
+      'Ứng dụng hỗ trợ: chọn mẫu hợp đồng đặt cọc, vay tiền, thuê nhà hoặc '
+          'biên bản tất toán/hoàn trả, điền điều khoản, khóa nội dung để mỗi '
+          'bên ký điện tử trên cùng một nội dung, tạo VietQR để chuyển khoản '
+          'và xuất gói bằng chứng (PDF và tệp kiểm chứng). Hai bên cũng có thể '
+          'đồng thuận hủy thỏa thuận trước bước thanh toán.',
       'Khi được bật, ứng dụng gửi mã băm (hash) của tệp PDF cuối cùng tới '
-          'dịch vụ ghi nhận thời điểm và có thể neo mã băm lên blockchain. Mã '
-          'băm không chứa nội dung hợp đồng hay thông tin cá nhân.',
+          'dịch vụ ghi nhận thời điểm, tải Merkle proof và đối chiếu trên '
+          'blockchain (read-only). Mã băm không chứa nội dung hợp đồng hay '
+          'thông tin cá nhân.',
     ]),
     LegalSection('2. Thông tin cá nhân tự khai', [
       'Mỗi bên tự nhập họ tên, ngày sinh, số căn cước/CCCD, ngày và nơi cấp, '
@@ -203,8 +205,14 @@ const faqItems = [
   FaqItem(
     'Ai chuyển tiền cho ai?',
     'Bên B chuyển cho Bên A: bên đặt cọc chuyển cho bên nhận cọc, bên cho vay '
-        'giải ngân cho bên vay. Ứng dụng tạo VietQR với đúng số tiền và nội '
-        'dung chuyển khoản.',
+        'giải ngân cho bên vay, bên thuê chuyển kỳ đầu cho bên cho thuê, hoặc '
+        'bên thanh toán tất toán chuyển cho bên nhận. Ứng dụng tạo VietQR với '
+        'đúng số tiền và nội dung chuyển khoản.',
+  ),
+  FaqItem(
+    'Có thể hủy hợp đồng sau khi khóa hoặc ký chưa chuyển tiền không?',
+    'Có, nếu cả hai bên đồng thuận. Một bên gửi đề nghị hủy kèm lý do; bên '
+        'còn lại có quyền đồng ý hủy hẳn hoặc từ chối để tiếp tục.',
   ),
   FaqItem(
     'Ứng dụng có biết tiền đã đến chưa?',
@@ -236,7 +244,9 @@ const faqItems = [
   FaqItem(
     'Người khác kiểm chứng hợp đồng thế nào?',
     'Mở mục Kiểm chứng và chọn tệp ZIP. Ứng dụng tính lại mã băm, kiểm chữ ký '
-        'của hai bên và biên nhận thời điểm ngay trên trình duyệt, không tải '
-        'tệp lên máy chủ.',
+        'của hai bên và biên nhận thời điểm ngay trên trình duyệt mà không tải '
+        'tệp hợp đồng lên máy chủ. Khi bật cấu hình Notary/Blockchain, bạn có '
+        'thể bấm kiểm tra thêm để tải Merkle proof và đối chiếu on-chain bằng '
+        'mã băm.',
   ),
 ];

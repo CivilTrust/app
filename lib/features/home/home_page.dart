@@ -154,6 +154,22 @@ class HomePage extends StatelessWidget {
                     '20%/năm.',
                 onTap: onCreate,
               ),
+              _TemplateTeaser(
+                icon: Icons.home_work_outlined,
+                title: 'Mẫu thuê nhà',
+                text:
+                    'Ghi nhận địa chỉ, hiện trạng, giá thuê hàng tháng, kỳ đầu '
+                    'và điều kiện chấm dứt.',
+                onTap: onCreate,
+              ),
+              _TemplateTeaser(
+                icon: Icons.task_alt_outlined,
+                title: 'Biên bản tất toán / hoàn trả',
+                text:
+                    'Xác nhận trả nợ vay hoặc hoàn trả tiền đặt cọc kèm mã '
+                    'hợp đồng gốc.',
+                onTap: onCreate,
+              ),
             ],
           ),
           const SizedBox(height: 36),
@@ -553,14 +569,14 @@ class _Banner extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: tone.background,
+      color: tone.bg(context),
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: tone.border),
+      border: Border.all(color: tone.bd(context)),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(tone.icon, color: tone.foreground),
+        Icon(tone.icon, color: tone.fg(context)),
         const SizedBox(width: 10),
         Expanded(
           child: Text.rich(
@@ -570,7 +586,7 @@ class _Banner extends StatelessWidget {
                   text: '$title. ',
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: tone.foreground,
+                    color: tone.fg(context),
                   ),
                 ),
                 TextSpan(text: message),

@@ -5,8 +5,11 @@ import '../../core/crypto/hash_service.dart';
 import '../../core/encoding/encoding_utils.dart';
 import '../../core/models/agreement.dart';
 import '../artifacts/artifact_service.dart';
+import '../notary/merkle_verifier.dart';
 import '../notary/notary_client.dart';
+import '../notary/registry_rpc_client.dart';
 import '../notary/sct_verifier.dart';
+import '../notary/signed_commitment_token.dart';
 import 'workspace_service.dart';
 import 'workflow_rules.dart';
 import 'payer_proposal.dart';
@@ -273,5 +276,113 @@ class WorkspaceArtifacts {
       'archiveFinalized': record['finalized'] == true,
     });
     return bundle;
+  }
+
+  /// Queries Notary status/proof (and optional read-only RPC) and attaches
+  /// Merkle proof into the local archive without regenerating PDF bytes.
+  Future<({ArtifactBundle bundle, String status, String detail})>
+  syncProofAndCheckChain(
+    String id, {
+    NotaryClient? notaryClient,
+    RegistryRpcClient? rpcClient,
+  }) async {
+    final record = workspace.record(id);
+    if (record['archive'] == null) {
+      throw StateError('Chưa có gói ZIP cục bộ để cập nhật proof.');
+    }
+    var bundle = await local(id);
+    final hash = bundle.evidence.documentHash;
+    var statusLabel = 'offline';
+    final notes = <String>[];
+
+    int? dateKey = bundle.evidence.anchorProof?['dateKey'] as int?;
+    if (bundle.evidence.signedCommitment != null) {
+      try {
+        dateKey ??= SignedCommitmentToken.fromJson(
+          bundle.evidence.signedCommitment,
+        ).message.dateKey;
+      } catch (_) {}
+    }
+
+    if (config.notaryEnabled && config.notaryBaseUrl.isNotEmpty) {
+      final notary = notaryClient ?? NotaryClient(config.notaryBaseUrl);
+      final status = await notary.status(hash);
+      statusLabel = status['status']?.toString() ?? 'unknown';
+      if (status['dateKey'] is int && (status['dateKey'] as int) > 0) {
+        dateKey ??= status['dateKey'] as int;
+      }
+      if (statusLabel == 'batched' && dateKey != null) {
+        final proof = await notary.proof(dateKey, hash);
+        final ok = const MerkleVerifier().verifyProof(
+          agreementHash: hash,
+          proof: proof.merkleProof,
+          root: proof.merkleRoot,
+        );
+        if (!ok) {
+          throw const FormatException(
+            'Merkle proof từ Notary không khớp với hash PDF.',
+          );
+        }
+        bundle = artifacts.attachProof(
+          bundle,
+          merkleProof: proof.merkleProof,
+          anchorProof: proof.toAnchorMetadata(),
+        );
+        await workspace.vault.put(id, {
+          ...workspace.record(id),
+          'archive': _archive(
+            bundle,
+            'Đã gắn Merkle proof ngày ${proof.dateKey}; PDF giữ nguyên.',
+          ),
+        });
+        notes.add('Đã tải và kiểm Merkle proof ngày ${proof.dateKey}.');
+      } else if (statusLabel == 'pending') {
+        notes.add('Notary đang chờ gom batch cuối ngày.');
+      } else {
+        notes.add('Trạng thái Notary: $statusLabel.');
+      }
+    }
+
+    if (config.hasRegistry) {
+      final rpc =
+          rpcClient ??
+          RegistryRpcClient(
+            rpcUrl: config.rpcUrl,
+            registryContract: config.registryContract,
+            expectedChainId: config.chainId,
+          );
+      if (bundle.evidence.merkleProof != null && dateKey != null) {
+        final verified = await rpc.verifyAgreement(
+          dateKey: dateKey,
+          agreementHash: hash,
+          merkleProof: bundle.evidence.merkleProof!,
+        );
+        notes.add(
+          verified.isValid
+              ? 'Blockchain xác nhận hợp lệ (${verified.batchSize} hồ sơ trong batch).'
+              : verified.anchoredAt == 0
+              ? 'Ngày $dateKey chưa được anchor trên contract.'
+              : 'Contract từ chối proof.',
+        );
+      } else if (bundle.evidence.signedCommitment != null) {
+        final sct = SignedCommitmentToken.fromJson(
+          bundle.evidence.signedCommitment,
+        );
+        final ok = await rpc.verifyReceipt(sct);
+        notes.add(
+          ok
+              ? 'Blockchain xác nhận SCT hợp lệ via verifyReceipt.'
+              : 'Blockchain không xác nhận chữ ký SCT.',
+        );
+      }
+    }
+
+    return (
+      bundle: bundle,
+      status: statusLabel,
+      detail: notes.isEmpty
+          ? 'Notary và registry chưa cấu hình.'
+          : notes.join(' '),
+    );
   }
 }

@@ -780,16 +780,19 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
           const SizedBox(height: 16),
           SectionCard(
             title: selectedTemplate!.title,
-            icon: selectedTemplate!.kind == ContractKind.loan
-                ? Icons.payments_outlined
-                : Icons.handshake_outlined,
+            icon: switch (selectedTemplate!.kind) {
+              ContractKind.loan => Icons.payments_outlined,
+              ContractKind.lease => Icons.home_work_outlined,
+              ContractKind.settlement => Icons.task_alt_outlined,
+              ContractKind.deposit => Icons.handshake_outlined,
+            },
             child: Column(
               children: [
                 if (widget.onPrepared != null &&
                     creatorRole == PartyRole.partyB)
                   const TrustNotice(
                     title: 'B chỉ soạn điều khoản của đề xuất',
-                    message: 'Bạn không cần nhập danh tính hoặc tài khoản của A. Sau lời mời, A đọc mock, bổ sung tài khoản và ký trước; bạn kiểm tra bản cuối rồi ký.',
+                    message: 'Bạn không cần nhập danh tính hoặc tài khoản của A. Sau lời mời, A tự nhập thông tin, bổ sung tài khoản và ký trước; bạn kiểm tra bản cuối rồi ký.',
                   ),
                 for (final field in selectedTemplate!.fields) ...[
                   _fieldInput(field),
@@ -808,9 +811,16 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
                   TrustNotice(
                     tone: AppTone.info,
                     title: 'Chiều chuyển tiền',
-                    message: selectedTemplate!.kind == ContractKind.loan
-                        ? 'Bên B là bên cho vay, giải ngân khoản vay vào tài khoản của Bên A.'
-                        : 'Bên B là bên đặt cọc, chuyển tiền đặt cọc vào tài khoản của Bên A.',
+                    message: switch (selectedTemplate!.kind) {
+                      ContractKind.loan =>
+                        'Bên B là bên cho vay, giải ngân khoản vay vào tài khoản của Bên A.',
+                      ContractKind.lease =>
+                        'Bên B là bên thuê, chuyển tiền kỳ đầu vào tài khoản của Bên A (bên cho thuê).',
+                      ContractKind.settlement =>
+                        'Bên B là bên thanh toán tất toán/hoàn trả, chuyển tiền vào tài khoản của Bên A.',
+                      ContractKind.deposit =>
+                        'Bên B là bên đặt cọc, chuyển tiền đặt cọc vào tài khoản của Bên A.',
+                    },
                   ),
                   const SizedBox(height: 14),
                   BankPickerFormField(
@@ -910,7 +920,10 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
           lastDate: last,
           validator: (value) {
             final own = check(value);
-            if (own != null || field.key != 'dueDate') return own;
+            if (own != null ||
+                (field.key != 'dueDate' && field.key != 'leaseEndDate')) {
+              return own;
+            }
             return validator.validateBusinessRules(selectedTemplate!, fields);
           },
         );
@@ -962,9 +975,15 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
           constraints: const BoxConstraints(maxHeight: 480),
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: const Color(0xfffffdf7),
+            color: Theme.of(context).brightness == Brightness.dark
+                ? AppDarkColors.paper
+                : const Color(0xfffffdf7),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xffe7dfcc)),
+            border: Border.all(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? AppDarkColors.border
+                  : const Color(0xffe7dfcc),
+            ),
           ),
           child: SingleChildScrollView(
             child: SelectableText(
@@ -1272,9 +1291,12 @@ class _TemplateCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Icon(
-                template.kind == ContractKind.loan
-                    ? Icons.payments_outlined
-                    : Icons.handshake_outlined,
+                switch (template.kind) {
+                  ContractKind.loan => Icons.payments_outlined,
+                  ContractKind.lease => Icons.home_work_outlined,
+                  ContractKind.settlement => Icons.task_alt_outlined,
+                  ContractKind.deposit => Icons.handshake_outlined,
+                },
                 color: AppColors.accent,
                 size: 32,
               ),

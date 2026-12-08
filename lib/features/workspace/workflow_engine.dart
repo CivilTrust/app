@@ -17,12 +17,20 @@ class WorkflowEngine {
     Map<String, dynamic>? transfer,
     Map<String, dynamic>? response,
   }) async {
+    final hasPendingIssue = current.response?['action'] == 'reportIssue';
+    final cancelBy = WorkflowRules.cancelRequester(current);
+    final previousState = current.state == AgreementState.cancelRequested
+        ? WorkflowRules.stateBeforeCancel(current)
+        : null;
     final state = WorkflowRules.next(
       current.state,
       role,
       WorkflowRules.creator(current.draft),
       action,
       payerProposal: WorkflowRules.isPayerProposal(current.draft),
+      hasPendingIssue: hasPendingIssue,
+      previousState: previousState,
+      cancelRequestedBy: cancelBy,
     );
     final payment = action == WorkflowAction.confirmReceived
         ? PaymentReceipt(
@@ -33,6 +41,24 @@ class WorkflowEngine {
                 : 'A tự xác nhận; chưa được ngân hàng kiểm chứng',
           )
         : current.payment;
+    final nextResponse = action == WorkflowAction.reportTransfer
+        ? (current.response?['action'] == 'reportIssue'
+              ? {'action': 'transferResubmitted', 'by': role.name, 'note': paymentReference?.trim() ?? 'Đã gửi lại thông tin chuyển khoản'}
+              : current.response)
+        : response ?? current.response;
+    final pastTransfers = [
+      ...current.pastTransfers,
+      if (transfer != null && current.transfer != null) current.transfer!,
+    ];
+    final recordedResponse = action == WorkflowAction.reportTransfer &&
+            current.response?['action'] == 'reportIssue'
+        ? nextResponse
+        : response;
+    final pastResponses = [
+      ...current.pastResponses,
+      if (recordedResponse != null && current.response != null)
+        current.response!,
+    ];
     final digest = hash.canonicalObjectHash(current.draft.toJson());
     final body = <String, dynamic>{
       'domain': 'civiltrust-workflow-event/1',
@@ -49,8 +75,8 @@ class WorkflowEngine {
           ? hash.canonicalObjectHash(payment!.toJson())
           : action == WorkflowAction.reportTransfer && transfer != null
           ? hash.canonicalObjectHash(transfer)
-          : response != null
-          ? hash.canonicalObjectHash(response)
+          : recordedResponse != null
+          ? hash.canonicalObjectHash(recordedResponse)
           : '',
     };
     final event = <String, dynamic>{
@@ -67,7 +93,9 @@ class WorkflowEngine {
       partyB: role == PartyRole.partyB ? signature : null,
       payment: payment,
       transfer: transfer,
-      response: response,
+      response: nextResponse,
+      pastTransfers: pastTransfers,
+      pastResponses: pastResponses,
       events: [...current.events, event],
     );
   }

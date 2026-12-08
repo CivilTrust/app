@@ -117,8 +117,7 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    // Lift the card above the bottom navigation bar before tapping.
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+    await tester.ensureVisible(find.text('Hợp đồng vay tiền'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hợp đồng vay tiền'));
     await tester.pumpAndSettle();

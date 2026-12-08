@@ -13,6 +13,8 @@ enum AgreementState {
   bothSigned,
   changesRequested,
   declined,
+  cancelRequested,
+  cancelled,
 }
 
 class AgreementDraft {
@@ -92,6 +94,8 @@ class SigningSession {
     this.events = const [],
     this.transfer,
     this.response,
+    this.pastTransfers = const [],
+    this.pastResponses = const [],
   });
 
   factory SigningSession.fromJson(Map<String, dynamic> json) => SigningSession(
@@ -121,6 +125,12 @@ class SigningSession {
     response: json['response'] == null
         ? null
         : Map<String, dynamic>.from(json['response'] as Map),
+    pastTransfers: (json['pastTransfers'] as List? ?? [])
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList(),
+    pastResponses: (json['pastResponses'] as List? ?? [])
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList(),
     events: (json['events'] as List? ?? [])
         .map((event) => Map<String, dynamic>.from(event as Map))
         .toList(),
@@ -134,6 +144,8 @@ class SigningSession {
   final PaymentReceipt? payment;
   final Map<String, dynamic>? transfer;
   final Map<String, dynamic>? response;
+  final List<Map<String, dynamic>> pastTransfers;
+  final List<Map<String, dynamic>> pastResponses;
   final List<Map<String, dynamic>> events;
 
   SigningSession copyWith({
@@ -145,6 +157,8 @@ class SigningSession {
     List<Map<String, dynamic>>? events,
     Map<String, dynamic>? transfer,
     Map<String, dynamic>? response,
+    List<Map<String, dynamic>>? pastTransfers,
+    List<Map<String, dynamic>>? pastResponses,
   }) => SigningSession(
     draft: draft,
     state: state ?? this.state,
@@ -155,6 +169,8 @@ class SigningSession {
     events: events ?? this.events,
     transfer: transfer ?? this.transfer,
     response: response ?? this.response,
+    pastTransfers: pastTransfers ?? this.pastTransfers,
+    pastResponses: pastResponses ?? this.pastResponses,
   );
 
   Map<String, Object?> toJson() => {
@@ -167,5 +183,7 @@ class SigningSession {
     if (events.isNotEmpty) 'events': events,
     if (transfer != null) 'transfer': transfer,
     if (response != null) 'response': response,
+    if (pastTransfers.isNotEmpty) 'pastTransfers': pastTransfers,
+    if (pastResponses.isNotEmpty) 'pastResponses': pastResponses,
   };
 }

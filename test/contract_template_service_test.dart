@@ -6,10 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   final service = ContractTemplateService();
 
-  test('catalog exposes deposit and loan templates from supplied samples', () {
-    expect(ContractTemplateService.templates, hasLength(2));
+  test('catalog exposes deposit, loan, lease and settlement templates', () {
+    expect(ContractTemplateService.templates, hasLength(4));
     expect(ContractTemplateService.deposit.kind, ContractKind.deposit);
     expect(ContractTemplateService.loan.kind, ContractKind.loan);
+    expect(ContractTemplateService.lease.kind, ContractKind.lease);
+    expect(ContractTemplateService.settlement.kind, ContractKind.settlement);
     expect(ContractTemplateService.deposit.sourceFile, endsWith('.docx'));
     expect(ContractTemplateService.loan.sourceFile, endsWith('.doc'));
   });
@@ -26,6 +28,18 @@ void main() {
         'principalAmount': '25,000,000',
       }),
       25000000,
+    );
+    expect(
+      service.amountFor(ContractTemplateService.lease, {
+        'initialPaymentAmount': '12.000.000',
+      }),
+      12000000,
+    );
+    expect(
+      service.amountFor(ContractTemplateService.settlement, {
+        'settlementAmount': '5.500.000',
+      }),
+      5500000,
     );
   });
 

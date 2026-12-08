@@ -17,6 +17,9 @@ class AgreementValidator {
     'completionDate': 5,
     'disbursementDate': 1,
     'dueDate': 30,
+    'leaseStartDate': 2,
+    'leaseEndDate': 20,
+    'settlementDate': 5,
   };
 
   DateTime get _today {
@@ -91,6 +94,17 @@ class AgreementValidator {
       if (deposit > total) {
         return 'Tiền đặt cọc không được lớn hơn tổng giá trị giao dịch.';
       }
+      return null;
+    }
+    if (template.kind == ContractKind.lease) {
+      final start = parseDate(fields['leaseStartDate'] ?? '');
+      final end = parseDate(fields['leaseEndDate'] ?? '');
+      if (start != null && end != null && !end.isAfter(start)) {
+        return 'Ngày kết thúc thuê phải sau ngày bắt đầu thuê.';
+      }
+      return null;
+    }
+    if (template.kind == ContractKind.settlement) {
       return null;
     }
 

@@ -13,6 +13,7 @@ class AppConfig {
     this.environment = 'local',
     this.notaryEnabled = true,
     this.identityMode = IdentityMode.manual,
+    this.legalContactEmail = '',
   });
 
   factory AppConfig.fromEnvironment({Uri? pageUri}) => AppConfig(
@@ -49,6 +50,7 @@ class AppConfig {
     identityMode: IdentityMode.parse(
       const String.fromEnvironment('IDENTITY_MODE', defaultValue: 'manual'),
     ),
+    legalContactEmail: const String.fromEnvironment('LEGAL_CONTACT_EMAIL'),
   );
 
   final String coordinatorBaseUrl;
@@ -61,6 +63,7 @@ class AppConfig {
   final String environment;
   final bool notaryEnabled;
   final IdentityMode identityMode;
+  final String legalContactEmail;
 
   /// Only root-relative endpoints are supported. Never inherit an invite's
   /// query or fragment when constructing a network endpoint.

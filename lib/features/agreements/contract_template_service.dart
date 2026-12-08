@@ -142,15 +142,153 @@ class ContractTemplateService {
     ],
   );
 
-  static const templates = [deposit, loan];
+  static const lease = ContractTemplate(
+    id: 'lease-v1',
+    kind: ContractKind.lease,
+    title: 'Hợp đồng thuê nhà',
+    subtitle: 'A cho thuê · B thuê nhà/phòng và thanh toán kỳ đầu qua VietQR',
+    sourceFile: 'Hop-dong-thue-nha-lam-tam-tru.docx',
+    iconName: 'home_work',
+    fields: [
+      ContractFieldSpec(
+        key: 'propertyAddress',
+        label: 'Địa chỉ nhà / phòng cho thuê',
+        hint: 'Số nhà, đường/ngõ, phường/xã, quận/huyện, tỉnh/thành',
+        minLength: 5,
+      ),
+      ContractFieldSpec(
+        key: 'propertyDescription',
+        label: 'Hiện trạng & tài sản bàn giao',
+        hint: 'Ví dụ: phòng khép kín 25m², gồm điều hòa, nóng lạnh, giường tủ…',
+        multiline: true,
+        minLength: 5,
+        maxLength: 500,
+      ),
+      ContractFieldSpec(
+        key: 'monthlyRent',
+        label: 'Tiền thuê hàng tháng',
+        kind: FieldKind.money,
+      ),
+      ContractFieldSpec(
+        key: 'initialPaymentAmount',
+        label: 'Số tiền thanh toán kỳ đầu',
+        helper: 'Số tiền chuyển qua VietQR sau khi ký (ví dụ tháng đầu hoặc tháng đầu + cọc).',
+        kind: FieldKind.money,
+      ),
+      ContractFieldSpec(
+        key: 'leaseStartDate',
+        label: 'Ngày bắt đầu thuê',
+        hint: 'dd/mm/yyyy',
+        kind: FieldKind.date,
+      ),
+      ContractFieldSpec(
+        key: 'leaseEndDate',
+        label: 'Ngày kết thúc thuê',
+        helper: 'Phải sau ngày bắt đầu thuê.',
+        hint: 'dd/mm/yyyy',
+        kind: FieldKind.date,
+      ),
+      ContractFieldSpec(
+        key: 'paymentDueDay',
+        label: 'Kỳ hạn thanh toán hàng tháng',
+        initialValue: 'Từ ngày 01 đến ngày 05 hàng tháng',
+        minLength: 3,
+      ),
+      ContractFieldSpec(
+        key: 'utilitiesTerms',
+        label: 'Chi phí điện, nước, dịch vụ',
+        multiline: true,
+        minLength: 10,
+        maxLength: 1000,
+        initialValue:
+            'Bên B thanh toán tiền điện, nước, internet và phí dịch vụ theo hóa đơn hoặc chỉ số đồng hồ thực tế hàng tháng.',
+      ),
+      ContractFieldSpec(
+        key: 'terminationTerms',
+        label: 'Chấm dứt hợp đồng trước hạn',
+        multiline: true,
+        minLength: 10,
+        maxLength: 1000,
+        initialValue:
+            'Bên muốn chấm dứt hợp đồng trước hạn phải thông báo cho bên còn lại trước ít nhất 30 ngày.',
+      ),
+      ContractFieldSpec(
+        key: 'additionalTerms',
+        label: 'Thỏa thuận bổ sung',
+        helper: 'Không bắt buộc.',
+        required: false,
+        multiline: true,
+        maxLength: 2000,
+      ),
+    ],
+  );
+
+  static const settlement = ContractTemplate(
+    id: 'settlement-v1',
+    kind: ContractKind.settlement,
+    title: 'Biên bản tất toán / hoàn trả',
+    subtitle: 'Ghi nhận trả nợ vay hoặc hoàn trả tiền đặt cọc qua VietQR',
+    sourceFile: 'hop-dong-vay-tien_1009151044_2311232834.doc',
+    iconName: 'task_alt',
+    fields: [
+      ContractFieldSpec(
+        key: 'referenceCode',
+        label: 'Mã hợp đồng gốc',
+        hint: 'Ví dụ: CT-3F9A12BC',
+        minLength: 3,
+        maxLength: 120,
+      ),
+      ContractFieldSpec(
+        key: 'settlementReason',
+        label: 'Nội dung tất toán / hoàn trả',
+        hint: 'Ví dụ: Hoàn trả toàn bộ tiền gốc vay theo hợp đồng gốc…',
+        multiline: true,
+        minLength: 5,
+        maxLength: 500,
+      ),
+      ContractFieldSpec(
+        key: 'settlementAmount',
+        label: 'Số tiền thanh toán tất toán',
+        kind: FieldKind.money,
+      ),
+      ContractFieldSpec(
+        key: 'settlementDate',
+        label: 'Ngày thực hiện tất toán',
+        hint: 'dd/mm/yyyy',
+        kind: FieldKind.date,
+      ),
+      ContractFieldSpec(
+        key: 'releaseTerms',
+        label: 'Xác nhận hoàn thành nghĩa vụ',
+        multiline: true,
+        minLength: 10,
+        maxLength: 1000,
+        initialValue:
+            'Sau khi Bên A xác nhận đã nhận đủ số tiền tất toán nêu trên, nghĩa vụ thanh toán tương ứng của Bên B đối với hợp đồng gốc được xem là hoàn tất.',
+      ),
+      ContractFieldSpec(
+        key: 'additionalTerms',
+        label: 'Ghi chú bổ sung',
+        helper: 'Không bắt buộc.',
+        required: false,
+        multiline: true,
+        maxLength: 2000,
+      ),
+    ],
+  );
+
+  static const templates = [deposit, loan, lease, settlement];
 
   ContractTemplate byId(String id) =>
       templates.firstWhere((template) => template.id == id);
 
   int amountFor(ContractTemplate template, Map<String, String> fields) {
-    final key = template.kind == ContractKind.deposit
-        ? 'depositAmount'
-        : 'principalAmount';
+    final key = switch (template.kind) {
+      ContractKind.deposit => 'depositAmount',
+      ContractKind.loan => 'principalAmount',
+      ContractKind.lease => 'initialPaymentAmount',
+      ContractKind.settlement => 'settlementAmount',
+    };
     return _parseMoney(fields[key]);
   }
 
@@ -161,25 +299,29 @@ class ContractTemplateService {
     PartyRole creatorRole = PartyRole.partyA,
   }) {
     final a = partyA.attributes;
-    final partyALabel = creatorRole == PartyRole.partyB
-        ? (template.kind == ContractKind.deposit
-              ? 'BÊN B (BÊN ĐẶT CỌC)'
-              : 'BÊN B (BÊN CHO VAY)')
-        : template.kind == ContractKind.deposit
-        ? 'BÊN A (BÊN NHẬN ĐẶT CỌC)'
-        : 'BÊN A (BÊN VAY)';
+    String roleHeader(PartyRole role) => switch (template.kind) {
+      ContractKind.deposit =>
+        role == PartyRole.partyA
+            ? 'BÊN A (BÊN NHẬN ĐẶT CỌC)'
+            : 'BÊN B (BÊN ĐẶT CỌC)',
+      ContractKind.loan =>
+        role == PartyRole.partyA ? 'BÊN A (BÊN VAY)' : 'BÊN B (BÊN CHO VAY)',
+      ContractKind.lease =>
+        role == PartyRole.partyA
+            ? 'BÊN A (BÊN CHO THUÊ)'
+            : 'BÊN B (BÊN THUÊ)',
+      ContractKind.settlement =>
+        role == PartyRole.partyA
+            ? 'BÊN A (BÊN NHẬN TIỀN TẤT TOÁN)'
+            : 'BÊN B (BÊN THANH TOÁN TẤT TOÁN)',
+    };
+    final partyALabel = roleHeader(creatorRole);
     final identity =
         '$partyALabel: ${a['fullName'] ?? partyA.displayName}, '
         'CCCD ${a['documentNumber'] ?? partyA.documentNumberMasked}, '
         'sinh ngày ${a['dateOfBirth'] ?? 'chưa có'}, '
         'địa chỉ ${a['permanentAddress'] ?? 'chưa có'}.';
-    final counterparty = creatorRole == PartyRole.partyA
-        ? (template.kind == ContractKind.deposit
-              ? 'BÊN B (BÊN ĐẶT CỌC)'
-              : 'BÊN B (BÊN CHO VAY)')
-        : (template.kind == ContractKind.deposit
-              ? 'BÊN A (BÊN NHẬN ĐẶT CỌC)'
-              : 'BÊN A (BÊN VAY)');
+    final counterparty = roleHeader(creatorRole.other);
     if (template.kind == ContractKind.deposit) {
       return '''$identity
 
@@ -201,6 +343,45 @@ ${fields['breachTerms']}
 
 ĐIỀU 5. CAM KẾT VÀ GIẢI QUYẾT TRANH CHẤP
 Hai bên khai đúng thông tin nhân thân, tự nguyện giao kết và ưu tiên thương lượng khi phát sinh tranh chấp. ${fields['additionalTerms'] ?? ''}''';
+    }
+    if (template.kind == ContractKind.lease) {
+      return '''$identity
+
+$counterparty: Thông tin định danh được ghi tại khối chữ ký khi bên còn lại ký. Không thay đổi nội dung đã khóa để điền thêm danh tính.
+
+ĐIỀU 1. ĐỐI TƯỢNG THUÊ
+Địa chỉ nhà/phòng cho thuê: ${fields['propertyAddress']}.
+Hiện trạng và tài sản bàn giao: ${fields['propertyDescription']}.
+
+ĐIỀU 2. GIÁ THUÊ VÀ THANH TOÁN
+Tiền thuê hàng tháng: ${DisplayFormatters.vnd(_parseMoney(fields['monthlyRent']))}.
+Số tiền thanh toán kỳ đầu qua thỏa thuận này: ${DisplayFormatters.vnd(_parseMoney(fields['initialPaymentAmount']))}.
+Kỳ hạn thanh toán hàng tháng: ${fields['paymentDueDay']}.
+Chi phí điện, nước, dịch vụ: ${fields['utilitiesTerms']}
+
+ĐIỀU 3. THỜI HẠN THUÊ VÀ CHẤM DỨT
+Thời hạn thuê từ ngày ${fields['leaseStartDate']} đến ngày ${fields['leaseEndDate']}.
+${fields['terminationTerms']}
+
+ĐIỀU 4. CAM KẾT CHUNG
+Bên A bảo đảm quyền cho thuê hợp pháp; Bên B sử dụng đúng mục đích, giữ gìn tài sản và tuân thủ quy định cư trú. ${fields['additionalTerms'] ?? ''}''';
+    }
+    if (template.kind == ContractKind.settlement) {
+      return '''$identity
+
+$counterparty: Thông tin định danh được ghi tại khối chữ ký khi bên còn lại ký. Không thay đổi nội dung đã khóa để điền thêm danh tính.
+
+ĐIỀU 1. THAM CHIẾU THỎA THUẬN GỐC
+Mã tham chiếu thỏa thuận gốc: ${fields['referenceCode']}.
+Nội dung tất toán / hoàn trả: ${fields['settlementReason']}.
+
+ĐIỀU 2. SỐ TIỀN VÀ NGÀY TẤT TOÁN
+Bên B thanh toán cho Bên A số tiền ${DisplayFormatters.vnd(_parseMoney(fields['settlementAmount']))}.
+Ngày thực hiện tất toán: ${fields['settlementDate']}.
+
+ĐIỀU 3. XÁC NHẬN HOÀN THÀNH NGHĨA VỤ
+${fields['releaseTerms']}
+${fields['additionalTerms'] ?? ''}''';
     }
     return '''$identity
 

@@ -6,6 +6,7 @@ import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/flow_widgets.dart';
+import '../agreements/contract_template_service.dart';
 import 'agreement_vault.dart';
 import 'workspace_overview.dart';
 import 'workspace_service.dart';
@@ -139,16 +140,17 @@ class _WorkspaceHistoryPageState extends State<WorkspaceHistoryPage> {
     Map<String, dynamic> record,
   ) {
     if (record['kind'] == 'form') {
-      final template = record['templateId'] == 'loan-v1'
-          ? 'Hợp đồng vay tiền'
-          : 'Hợp đồng đặt cọc';
+      final templateId = record['templateId']?.toString() ?? 'deposit-v1';
+      final template = ContractTemplateService.templates
+          .where((t) => t.id == templateId)
+          .firstOrNull;
       return (
         overview: const RecordOverview(
           bucket: RecordBucket.draft,
           headline: 'Bản nháp chưa gửi — tiếp tục điền và xem lại',
         ),
         session: null,
-        title: template,
+        title: template?.title ?? 'Hợp đồng đặt cọc',
       );
     }
     try {

@@ -15,6 +15,65 @@ class NotaryClientException implements Exception {
   String toString() => message;
 }
 
+class NotaryProof {
+  const NotaryProof({
+    required this.dateKey,
+    required this.agreementHash,
+    required this.merkleRoot,
+    required this.merkleProof,
+    this.txHash,
+    this.anchoredAt,
+  });
+
+  factory NotaryProof.fromJson(Map<String, dynamic> json) {
+    final dateKey = json['dateKey'];
+    final agreementHash = json['agreementHash'];
+    final merkleRoot = json['merkleRoot'];
+    final rawProof = json['merkleProof'];
+    if (dateKey is! int ||
+        dateKey <= 0 ||
+        agreementHash is! String ||
+        merkleRoot is! String ||
+        rawProof is! List) {
+      throw const FormatException('Notary proof response is malformed');
+    }
+    final proof = rawProof.map((e) {
+      if (e is! String || !RegExp(r'^0x[0-9a-fA-F]{64}$').hasMatch(e)) {
+        throw const FormatException('Notary proof item must be bytes32 hex');
+      }
+      return e;
+    }).toList();
+    if (!RegExp(r'^0x[0-9a-fA-F]{64}$').hasMatch(agreementHash) ||
+        !RegExp(r'^0x[0-9a-fA-F]{64}$').hasMatch(merkleRoot)) {
+      throw const FormatException('Notary proof hash/root must be bytes32 hex');
+    }
+    final txHash = json['txHash']?.toString();
+    final anchoredAt = json['anchoredAt'];
+    return NotaryProof(
+      dateKey: dateKey,
+      agreementHash: agreementHash,
+      merkleRoot: merkleRoot,
+      merkleProof: List.unmodifiable(proof),
+      txHash: txHash == null || txHash.isEmpty ? null : txHash,
+      anchoredAt: anchoredAt is int ? anchoredAt : null,
+    );
+  }
+
+  final int dateKey;
+  final String agreementHash;
+  final String merkleRoot;
+  final List<String> merkleProof;
+  final String? txHash;
+  final int? anchoredAt;
+
+  Map<String, dynamic> toAnchorMetadata() => {
+    'dateKey': dateKey,
+    'merkleRoot': merkleRoot,
+    if (txHash != null) 'txHash': txHash,
+    if (anchoredAt != null) 'anchoredAt': anchoredAt,
+  };
+}
+
 class NotaryClient {
   NotaryClient(
     this.baseUrl, {
@@ -49,6 +108,24 @@ class NotaryClient {
       () => _client.get(_uri('/api/v1/agreements/status/$documentHash')),
     );
     return _data(response);
+  }
+
+  Future<NotaryProof> proof(int dateKey, String documentHash) async {
+    if (dateKey <= 0) {
+      throw const FormatException('dateKey must be positive');
+    }
+    _checkHash(documentHash);
+    final response = await _request(
+      () => _client.get(
+        _uri('/api/v1/agreements/$dateKey/${documentHash.toLowerCase()}/proof'),
+      ),
+    );
+    final parsed = NotaryProof.fromJson(_data(response));
+    if (parsed.dateKey != dateKey ||
+        parsed.agreementHash.toLowerCase() != documentHash.toLowerCase()) {
+      throw const FormatException('Notary proof does not match requested agreement');
+    }
+    return parsed;
   }
 
   void _checkHash(String hash) {

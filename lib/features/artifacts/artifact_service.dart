@@ -97,16 +97,42 @@ class ArtifactService {
       session: bundle.evidence.session,
       signedCommitment: sct,
       merkleProof: bundle.evidence.merkleProof,
+      anchorProof: bundle.evidence.anchorProof,
       signedSnapshotHash: bundle.evidence.signedSnapshotHash,
     );
+    return _rebuildWithEvidence(bundle.pdf, evidence);
+  }
+
+  ArtifactBundle attachProof(
+    ArtifactBundle bundle, {
+    required List<String> merkleProof,
+    Map<String, dynamic>? anchorProof,
+  }) {
+    final evidence = EvidenceManifest(
+      schema: bundle.evidence.schema,
+      documentHash: bundle.evidence.documentHash,
+      evidenceHash: bundle.evidence.evidenceHash,
+      session: bundle.evidence.session,
+      signedCommitment: bundle.evidence.signedCommitment,
+      merkleProof: List.unmodifiable(merkleProof),
+      anchorProof: anchorProof ?? bundle.evidence.anchorProof,
+      signedSnapshotHash: bundle.evidence.signedSnapshotHash,
+    );
+    return _rebuildWithEvidence(bundle.pdf, evidence);
+  }
+
+  ArtifactBundle _rebuildWithEvidence(
+    Uint8List pdf,
+    EvidenceManifest evidence,
+  ) {
     final bytes = utf8.encode(
       const JsonEncoder.withIndent('  ').convert(evidence.toJson()),
     );
     final archive = Archive()
-      ..addFile(_storedFile('agreement.pdf', bundle.pdf))
+      ..addFile(_storedFile('agreement.pdf', pdf))
       ..addFile(_storedFile('evidence.civiltrust.json', bytes));
     return ArtifactBundle(
-      pdf: bundle.pdf,
+      pdf: pdf,
       evidence: evidence,
       zip: Uint8List.fromList(ZipEncoder().encodeBytes(archive)),
     );
@@ -123,6 +149,8 @@ class ArtifactService {
     final amountLabel = switch (d.templateId) {
       'deposit-v1' => 'Số tiền đặt cọc',
       'loan-v1' => 'Số tiền vay',
+      'lease-v1' => 'Số tiền thanh toán kỳ đầu',
+      'settlement-v1' => 'Số tiền tất toán / hoàn trả',
       _ => 'Giá trị giao dịch',
     };
     doc.addPage(
@@ -325,6 +353,7 @@ class ArtifactService {
       signedSnapshotHash: original.evidence.signedSnapshotHash,
       signedCommitment: original.evidence.signedCommitment,
       merkleProof: original.evidence.merkleProof,
+      anchorProof: original.evidence.anchorProof,
     );
     final archive = Archive()
       ..addFile(_storedFile('agreement.pdf', original.pdf))

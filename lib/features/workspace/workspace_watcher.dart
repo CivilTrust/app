@@ -180,6 +180,9 @@ class WorkspaceWatcher extends ChangeNotifier {
       'requestChanges' => '$who đề nghị chỉnh sửa',
       'decline' => '$who đã từ chối đề xuất',
       'reportIssue' => '$who báo chưa thấy tiền',
+      'requestCancel' => '$who đề nghị hủy thỏa thuận',
+      'acceptCancel' => '$who đồng ý hủy thỏa thuận',
+      'rejectCancel' => '$who không đồng ý hủy; hợp đồng tiếp tục',
       _ => 'Hợp đồng có cập nhật',
     };
     if (overview.bucket == RecordBucket.done &&

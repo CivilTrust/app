@@ -288,12 +288,18 @@ class WorkspaceService {
     }
     var current = session(local);
     final role = PartyRole.values.byName(local['role'] as String);
+    final hasPendingIssue = current.response?['action'] == 'reportIssue';
     WorkflowRules.next(
       current.state,
       role,
       WorkflowRules.creator(current.draft),
       action,
       payerProposal: WorkflowRules.isPayerProposal(current.draft),
+      hasPendingIssue: hasPendingIssue,
+      previousState: current.state == AgreementState.cancelRequested
+          ? WorkflowRules.stateBeforeCancel(current)
+          : null,
+      cancelRequestedBy: WorkflowRules.cancelRequester(current),
     );
     final key = WorkflowKey(
       base64UrlDecodeNoPadding(local['actionSeed'] as String),
@@ -420,13 +426,19 @@ class WorkspaceService {
             )
           : null,
       response:
-          payerProposal &&
-              {
-                WorkflowAction.requestChanges,
-                WorkflowAction.decline,
-                WorkflowAction.reportIssue,
-              }.contains(action)
-          ? {'action': action.name, 'note': responseNote?.trim() ?? ''}
+          {
+            WorkflowAction.requestChanges,
+            WorkflowAction.decline,
+            WorkflowAction.reportIssue,
+            WorkflowAction.requestCancel,
+            WorkflowAction.acceptCancel,
+            WorkflowAction.rejectCancel,
+          }.contains(action)
+          ? {
+              'action': action.name,
+              'by': role.name,
+              'note': responseNote?.trim() ?? '',
+            }
           : null,
     );
     await validator.validate(next);
