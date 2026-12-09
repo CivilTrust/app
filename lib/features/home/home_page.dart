@@ -13,6 +13,7 @@ class HomePage extends StatelessWidget {
     required this.onRecords,
     required this.onVerify,
     this.mockIdentity = true,
+    this.verificationOnly = false,
     super.key,
   });
 
@@ -21,6 +22,7 @@ class HomePage extends StatelessWidget {
   final VoidCallback onRecords;
   final VoidCallback onVerify;
   final bool mockIdentity;
+  final bool verificationOnly;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -37,9 +39,21 @@ class HomePage extends StatelessWidget {
             onCreate: onCreate,
             onJoin: onJoin,
             onRecords: onRecords,
+            onVerify: onVerify,
+            verificationOnly: verificationOnly,
           ),
           const SizedBox(height: 20),
-          if (mockIdentity)
+          if (verificationOnly)
+            _Banner(
+              tone: AppTone.info,
+              title: 'Chế độ kiểm chứng trên Web',
+              message:
+                  'Phiên bản Web chỉ dùng để kiểm chứng gói bằng chứng (PDF / ZIP) '
+                  'và tra cứu SCT/Merkle ngoại tuyến do trình duyệt không hỗ trợ '
+                  'đọc chip NFC CCCD/Hộ chiếu. Hãy dùng ứng dụng Android / iOS để '
+                  'tạo và ký hợp đồng.',
+            )
+          else if (mockIdentity)
             _Banner(
               tone: AppTone.mock,
               title: 'Bản thử nghiệm',
@@ -160,7 +174,7 @@ class HomePage extends StatelessWidget {
                 text:
                     'Ghi nhận địa chỉ, hiện trạng, giá thuê hàng tháng, kỳ đầu '
                     'và điều kiện chấm dứt.',
-                onTap: onCreate,
+                onTap: verificationOnly ? onVerify : onCreate,
               ),
               _TemplateTeaser(
                 icon: Icons.task_alt_outlined,
@@ -168,7 +182,7 @@ class HomePage extends StatelessWidget {
                 text:
                     'Xác nhận trả nợ vay hoặc hoàn trả tiền đặt cọc kèm mã '
                     'hợp đồng gốc.',
-                onTap: onCreate,
+                onTap: verificationOnly ? onVerify : onCreate,
               ),
             ],
           ),
@@ -213,11 +227,15 @@ class _Hero extends StatelessWidget {
     required this.onCreate,
     required this.onJoin,
     required this.onRecords,
+    required this.onVerify,
+    required this.verificationOnly,
   });
   final bool wide;
   final VoidCallback onCreate;
   final VoidCallback onJoin;
   final VoidCallback onRecords;
+  final VoidCallback onVerify;
+  final bool verificationOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -258,35 +276,49 @@ class _Hero extends StatelessWidget {
         Wrap(
           spacing: 12,
           runSpacing: 12,
-          children: [
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: AppColors.primary,
-              ),
-              onPressed: onCreate,
-              icon: const Icon(Icons.add),
-              label: const Text('Tạo hợp đồng'),
-            ),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: Colors.white70),
-                minimumSize: const Size(0, 50),
-              ),
-              onPressed: onJoin,
-              icon: const Icon(Icons.link),
-              label: const Text('Tôi được mời ký'),
-            ),
-          ],
+          children: verificationOnly
+              ? [
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppColors.primary,
+                    ),
+                    onPressed: onVerify,
+                    icon: const Icon(Icons.verified_outlined),
+                    label: const Text('Kiểm chứng gói bằng chứng'),
+                  ),
+                ]
+              : [
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppColors.primary,
+                    ),
+                    onPressed: onCreate,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Tạo hợp đồng'),
+                  ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Colors.white70),
+                      minimumSize: const Size(0, 50),
+                    ),
+                    onPressed: onJoin,
+                    icon: const Icon(Icons.link),
+                    label: const Text('Tôi được mời ký'),
+                  ),
+                ],
         ),
-        const SizedBox(height: 8),
-        TextButton.icon(
-          style: TextButton.styleFrom(foregroundColor: Colors.white),
-          onPressed: onRecords,
-          icon: const Icon(Icons.folder_open_outlined),
-          label: const Text('Mở hồ sơ đã lưu'),
-        ),
+        if (!verificationOnly) ...[
+          const SizedBox(height: 8),
+          TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
+            onPressed: onRecords,
+            icon: const Icon(Icons.folder_open_outlined),
+            label: const Text('Mở hồ sơ đã lưu'),
+          ),
+        ],
       ],
     );
     return Container(

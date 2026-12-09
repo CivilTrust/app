@@ -32,7 +32,9 @@ import '../core/models/identity_profile.dart';
 import '../features/sessions/session_models.dart';
 
 class CivilTrustApp extends StatefulWidget {
-  const CivilTrustApp({super.key});
+  const CivilTrustApp({this.verificationOnly = kIsWeb, super.key});
+
+  final bool verificationOnly;
 
   @override
   State<CivilTrustApp> createState() => _CivilTrustAppState();
@@ -61,7 +63,11 @@ class _CivilTrustAppState extends State<CivilTrustApp> {
     locale: const Locale('vi', 'VN'),
     supportedLocales: const [Locale('vi', 'VN'), Locale('en')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    home: CivilTrustHome(themeMode: _themeMode, onCycleTheme: _cycleTheme),
+    home: CivilTrustHome(
+      themeMode: _themeMode,
+      onCycleTheme: _cycleTheme,
+      verificationOnly: widget.verificationOnly,
+    ),
   );
 }
 
@@ -69,11 +75,13 @@ class CivilTrustHome extends StatefulWidget {
   const CivilTrustHome({
     this.themeMode = ThemeMode.system,
     this.onCycleTheme,
+    this.verificationOnly = kIsWeb,
     super.key,
   });
 
   final ThemeMode themeMode;
   final VoidCallback? onCycleTheme;
+  final bool verificationOnly;
 
   @override
   State<CivilTrustHome> createState() => _CivilTrustHomeState();
@@ -99,10 +107,16 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
     watcher.addListener(_watcherChanged);
     WidgetsBinding.instance.addObserver(this);
     final fragment = Uri.base.fragment;
-    index = _tabFromFragment(fragment);
+    index = _tabFromFragment(fragment, verificationOnly: widget.verificationOnly);
   }
 
-  static int _tabFromFragment(String fragment) {
+  static int _tabFromFragment(
+    String fragment, {
+    bool verificationOnly = false,
+  }) {
+    if (verificationOnly) {
+      return fragment == '/verify' ? 1 : 0;
+    }
     if (fragment.startsWith('join=') || fragment == '/join') return _joinTab;
     return switch (fragment) {
       '/create' => _createTab,
@@ -112,13 +126,21 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
     };
   }
 
-  static String _fragmentForTab(int tab) => switch (tab) {
-    _createTab => '/create',
-    _joinTab => '/join',
-    _recordsTab => '/records',
-    _verifyTab => '/verify',
-    _ => '/home',
-  };
+  static String _fragmentForTab(
+    int tab, {
+    bool verificationOnly = false,
+  }) {
+    if (verificationOnly) {
+      return tab == 1 ? '/verify' : '/home';
+    }
+    return switch (tab) {
+      _createTab => '/create',
+      _joinTab => '/join',
+      _recordsTab => '/records',
+      _verifyTab => '/verify',
+      _ => '/home',
+    };
+  }
 
   void changed() {
     if (mounted) setState(() {});
@@ -359,6 +381,13 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
 
   static const _homeTab = 0, _createTab = 1, _joinTab = 2, _recordsTab = 3;
   static const _verifyTab = 4;
+  static const _webDestinations = [
+    (Icons.home_outlined, Icons.home, 'Trang chủ', 'Trang chủ'),
+    (Icons.verified_outlined, Icons.verified, 'Kiểm chứng', 'Kiểm chứng'),
+  ];
+
+  List<(IconData, IconData, String, String)> get _activeDestinations =>
+      widget.verificationOnly ? _webDestinations : _destinations;
   static const _destinations = [
     (Icons.home_outlined, Icons.home, 'Trang chủ', 'Trang chủ'),
     (Icons.add_box_outlined, Icons.add_box, 'Tạo mới', 'Tạo hợp đồng'),
@@ -391,38 +420,57 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
     );
     void go(int tab) {
       setState(() => index = tab);
-      if (kIsWeb) replaceHashRoute(_fragmentForTab(tab));
+      if (kIsWeb) {
+        replaceHashRoute(
+          _fragmentForTab(tab, verificationOnly: widget.verificationOnly),
+        );
+      }
     }
-    final pages = [
-      HomePage(
-        onCreate: () => go(_createTab),
-        onJoin: () => go(_joinTab),
-        onRecords: () => go(_recordsTab),
-        onVerify: () => go(_verifyTab),
-        mockIdentity: config.identityMode == IdentityMode.mock,
-      ),
-      issues.isNotEmpty
-          ? unavailable('tạo hợp đồng')
-          : CreateAgreementPage(
-              config: config,
-              vault: vault,
-              onUnlockVault: unlock,
-              vaultUnlocked: vault.unlocked,
-              onPrepared: prepared,
-              onSaveForm: saveForm,
+    final pages = widget.verificationOnly
+        ? [
+            HomePage(
+              onCreate: () => go(1),
+              onJoin: () => go(1),
+              onRecords: () => go(1),
+              onVerify: () => go(1),
+              mockIdentity: config.identityMode == IdentityMode.mock,
+              verificationOnly: true,
             ),
-      issues.isNotEmpty
-          ? unavailable('tham gia ký')
-          : JoinAgreementPage(config: config, onWorkspaceInvite: joinWorkspace),
-      WorkspaceHistoryPage(
-        service: workspace,
-        hasUpdate: watcher.hasUpdate,
-        unlock: unlock,
-        open: openRecord,
-        resumeForm: resumeForm,
-      ),
-      VerifyBundlePage(config: config),
-    ];
+            VerifyBundlePage(config: config),
+          ]
+        : [
+            HomePage(
+              onCreate: () => go(_createTab),
+              onJoin: () => go(_joinTab),
+              onRecords: () => go(_recordsTab),
+              onVerify: () => go(_verifyTab),
+              mockIdentity: config.identityMode == IdentityMode.mock,
+            ),
+            issues.isNotEmpty
+                ? unavailable('tạo hợp đồng')
+                : CreateAgreementPage(
+                    config: config,
+                    vault: vault,
+                    onUnlockVault: unlock,
+                    vaultUnlocked: vault.unlocked,
+                    onPrepared: prepared,
+                    onSaveForm: saveForm,
+                  ),
+            issues.isNotEmpty
+                ? unavailable('tham gia ký')
+                : JoinAgreementPage(
+                    config: config,
+                    onWorkspaceInvite: joinWorkspace,
+                  ),
+            WorkspaceHistoryPage(
+              service: workspace,
+              hasUpdate: watcher.hasUpdate,
+              unlock: unlock,
+              open: openRecord,
+              resumeForm: resumeForm,
+            ),
+            VerifyBundlePage(config: config),
+          ];
     final width = MediaQuery.sizeOf(context).width;
     final useRail = width >= AppBreakpoints.rail;
     final extended = width >= AppBreakpoints.extendedRail;
@@ -437,7 +485,11 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
     );
     void select(int value) {
       setState(() => index = value);
-      if (kIsWeb) replaceHashRoute(_fragmentForTab(value));
+      if (kIsWeb) {
+        replaceHashRoute(
+          _fragmentForTab(value, verificationOnly: widget.verificationOnly),
+        );
+      }
     }
     return Title(
       title: watcher.unread == 0
@@ -464,21 +516,22 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
                   ThemeMode.dark => Icons.dark_mode_outlined,
                 }),
               ),
-            IconButton(
-              tooltip: watcher.unread == 0
-                  ? 'Thông báo'
-                  : 'Thông báo: ${watcher.unread} chưa đọc',
-              onPressed: showNotifications,
-              icon: Badge(
-                isLabelVisible: watcher.unread > 0,
-                label: Text('${watcher.unread}'),
-                child: Icon(
-                  watcher.unread > 0
-                      ? Icons.notifications_active_outlined
-                      : Icons.notifications_none,
+            if (!widget.verificationOnly)
+              IconButton(
+                tooltip: watcher.unread == 0
+                    ? 'Thông báo'
+                    : 'Thông báo: ${watcher.unread} chưa đọc',
+                onPressed: showNotifications,
+                icon: Badge(
+                  isLabelVisible: watcher.unread > 0,
+                  label: Text('${watcher.unread}'),
+                  child: Icon(
+                    watcher.unread > 0
+                        ? Icons.notifications_active_outlined
+                        : Icons.notifications_none,
+                  ),
                 ),
               ),
-            ),
             if (vault.unlocked)
               Padding(
                 padding: const EdgeInsets.only(right: 12),
@@ -554,7 +607,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
                         : NavigationRailLabelType.all,
                     minExtendedWidth: 220,
                     destinations: [
-                      for (final d in _destinations)
+                      for (final d in _activeDestinations)
                         NavigationRailDestination(
                           icon: Icon(d.$1),
                           selectedIcon: Icon(d.$2),
@@ -573,7 +626,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
                 selectedIndex: index,
                 onDestinationSelected: select,
                 destinations: [
-                  for (final d in _destinations)
+                  for (final d in _activeDestinations)
                     NavigationDestination(
                       icon: Icon(d.$1),
                       selectedIcon: Icon(d.$2),
