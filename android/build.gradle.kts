@@ -15,6 +15,19 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+// Some plugins (e.g. quantum_crypto) still compile against android-33, but
+// their AndroidX dependencies (fragment 1.7+) require compileSdk >= 34, which
+// fails :checkReleaseAarMetadata. Raise library modules to the app's SDK.
+// Must be registered before evaluationDependsOn below evaluates :app.
+subprojects {
+    if (name != "app") {
+        afterEvaluate {
+            extensions.findByName("android")?.withGroovyBuilder {
+                setProperty("compileSdk", 36)
+            }
+        }
+    }
+}
 subprojects {
     project.evaluationDependsOn(":app")
 }
