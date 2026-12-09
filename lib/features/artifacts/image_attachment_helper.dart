@@ -33,6 +33,28 @@ class ImageAttachmentHelper {
       );
     }
 
+    // Zero-generation-loss fast path: if input is already a properly oriented
+    // JPEG within size & dimension limits, embed it directly without re-encoding.
+    final isJpeg =
+        rawBytes.length >= 3 &&
+        rawBytes[0] == 0xFF &&
+        rawBytes[1] == 0xD8 &&
+        rawBytes[2] == 0xFF;
+    final orientation = decoded.exif.imageIfd.orientation ?? 1;
+    if (isJpeg &&
+        orientation == 1 &&
+        decoded.width <= maxDimension &&
+        decoded.height <= maxDimension &&
+        rawBytes.length <= maxEncodedBytes) {
+      return AgreementAttachment(
+        id: id,
+        mime: 'image/jpeg',
+        bytesBase64: base64Encode(rawBytes),
+        hash: hashService.keccakHex(rawBytes),
+        caption: caption.trim(),
+      );
+    }
+
     final oriented = img.bakeOrientation(decoded);
     final resized =
         (oriented.width > maxDimension || oriented.height > maxDimension)
@@ -42,10 +64,14 @@ class ImageAttachmentHelper {
         : oriented;
 
     var quality = 75;
-    var jpegBytes = Uint8List.fromList(img.encodeJpg(resized, quality: quality));
+    var jpegBytes = Uint8List.fromList(
+      img.encodeJpg(resized, quality: quality, chroma: img.JpegChroma.yuv420),
+    );
     while (jpegBytes.length > maxEncodedBytes && quality > 40) {
       quality -= 15;
-      jpegBytes = Uint8List.fromList(img.encodeJpg(resized, quality: quality));
+      jpegBytes = Uint8List.fromList(
+        img.encodeJpg(resized, quality: quality, chroma: img.JpegChroma.yuv420),
+      );
     }
     if (jpegBytes.length > maxEncodedBytes) {
       throw const FormatException(
