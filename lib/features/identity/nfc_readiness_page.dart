@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../app/flow_widgets.dart';
+import 'csca_trust_store_loader.dart';
+import 'icao_pkd_parser.dart';
 import 'identity_service.dart';
 
 /// Diagnostics only: no read, no personal data, no network or export.
@@ -14,7 +16,26 @@ class NfcReadinessPage extends StatefulWidget {
 class _NfcReadinessPageState extends State<NfcReadinessPage> {
   late final service = IdentityService.forMode(widget.mode);
   IdentityCapability? result;
+  CscaTrustStore? trustStore;
+  String? trustStoreError;
   bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTrustStore();
+  }
+
+  Future<void> _loadTrustStore() async {
+    try {
+      final loaded = await CscaTrustStoreLoader.load();
+      if (!mounted) return;
+      setState(() => trustStore = loaded);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => trustStoreError = '$e');
+    }
+  }
   @override
   void dispose() {
     service.dispose();
@@ -55,10 +76,29 @@ class _NfcReadinessPageState extends State<NfcReadinessPage> {
               const Text(
                 'Apple Developer team / App Store Connect: nhóm chưa có; signing / TestFlight bị chặn.',
               ),
-              const Text('SDK CCCD, AID, trust anchor và verifier: chưa có.'),
               const Text(
                 'macOS CI: cần cấu hình và chạy thực tế; Windows không build iOS native.',
               ),
+              const SizedBox(height: 8),
+              if (trustStore != null) ...[
+                Text(
+                  'Trust anchor ICAO PKD (${trustStore!.version}): '
+                  '${trustStore!.certificates.length} chứng thư CSCA / '
+                  '${trustStore!.countries.length} quốc gia.',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  trustStore!.hasVietnamEPassportCsca
+                      ? 'CSCA Hộ chiếu Việt Nam: Đã sẵn sàng offline (CSCA ePassport Vietnam).'
+                      : 'CSCA Hộ chiếu Việt Nam: Chưa tìm thấy.',
+                ),
+                const Text(
+                  'Lưu ý CCCD gắn chip: Dùng chung chuẩn ICAO 9303 nhưng cần chứng thư CSCA riêng của Cục C06 (Bộ Công An) để kiểm chuỗi gốc.',
+                ),
+              ] else if (trustStoreError != null)
+                Text('Không tải được Master List: $trustStoreError')
+              else
+                const Text('Đang tải ICAO PKD CSCA Master List...'),
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: busy ? null : check,

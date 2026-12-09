@@ -39,6 +39,14 @@ class IdentityProfile {
   static const documentTypes = {
     'can-cuoc': 'Căn cước',
     'cccd': 'Căn cước công dân gắn chip',
+    'ho-chieu': 'Hộ chiếu (Passport)',
+  };
+
+  static String shortDocumentLabel(String? type) => switch (type) {
+    'ho-chieu' => 'Hộ chiếu',
+    'cccd' => 'CCCD',
+    'can-cuoc' => 'Căn cước',
+    _ => 'Giấy tờ tùy thân',
   };
 
   final String fullName;
@@ -77,7 +85,9 @@ class IdentityProfile {
     fullName: clean(fullName).toUpperCase(),
     dateOfBirth: clean(dateOfBirth),
     documentType: documentType,
-    documentNumber: documentNumber.replaceAll(RegExp(r'\D'), ''),
+    documentNumber: documentType == 'ho-chieu'
+        ? documentNumber.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase()
+        : documentNumber.replaceAll(RegExp(r'\D'), ''),
     issuedDate: clean(issuedDate),
     issuedBy: clean(issuedBy),
     permanentAddress: clean(permanentAddress),

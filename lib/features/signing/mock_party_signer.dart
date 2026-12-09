@@ -8,20 +8,25 @@ import '../../core/models/party_signature.dart';
 import '../../core/crypto/hash_service.dart';
 import '../identity/identity_reader.dart';
 import 'party_signer.dart';
+import 'pqc_crypto_bridge.dart';
 import 'signing_context.dart';
 
-/// Cryptographically verifiable demo signer.
-///
-/// Keys are ephemeral and are not evidence of a legal identity. The later iOS
-/// implementation should replace this with a Keychain/Secure Enclave-backed
-/// key and LocalAuthentication prompt while keeping the same interface.
+/// Cryptographically verifiable signer supporting Hybrid Post-Quantum
+/// (`ML-DSA-65` FIPS 204 via `quantum_crypto` + `Ed25519`) on native platforms,
+/// with automatic `Ed25519` fallback on Web/environments without Rust FFI.
 class MockPartySigner implements PartySigner {
-  MockPartySigner({DateTime Function()? clock})
-    : _algorithm = Ed25519(),
-      _clock = clock ?? DateTime.now;
+  MockPartySigner({
+    DateTime Function()? clock,
+    PqcCryptoBridge? pqcBridge,
+  }) : _algorithm = Ed25519(),
+       _clock = clock ?? DateTime.now,
+       _pqcBridge = pqcBridge ?? createPqcCryptoBridge();
+
+  static const hybridV2Algorithm = 'ML-DSA-65-Ed25519-hybrid-v2';
 
   final Ed25519 _algorithm;
   final DateTime Function() _clock;
+  final PqcCryptoBridge _pqcBridge;
   final _hash = const HashService();
   // Local demo guard only; cross-device/global replay protection needs a trusted
   // challenge issuer/consumer. This set is deliberately NOT an online guarantee.
@@ -71,6 +76,16 @@ class MockPartySigner implements PartySigner {
     final keyPair = await _algorithm.newKeyPair();
     final publicKey = await keyPair.extractPublicKey();
     final identityJson = Map<String, dynamic>.from(identity.toJson());
+    final usePqcHybrid =
+        context != null && await _pqcBridge.ensureInitialized();
+    final pqcKeyPair = usePqcHybrid
+        ? await _pqcBridge.generateMlDsa65KeyPair()
+        : null;
+    final algorithmName = context == null
+        ? 'Ed25519-demo-ephemeral'
+        : usePqcHybrid
+        ? hybridV2Algorithm
+        : 'Ed25519-demo-ephemeral-v2';
     final Map<String, dynamic>? envelope = context == null
         ? null
         : {
@@ -81,19 +96,25 @@ class MockPartySigner implements PartySigner {
             'draftDigest': bytesToHex(digest),
             'identityHash': _hash.canonicalObjectHash(identityJson),
             'publicKeyFingerprint': _hash.keccakHex(publicKey.bytes),
+            if (pqcKeyPair != null)
+              'pqcPublicKeyFingerprint': _hash.keccakHex(pqcKeyPair.publicKey),
             'challenge': identity.context!.toJson(),
             'signedAt': signedAt.toIso8601String(),
-            'algorithm': 'Ed25519-demo-ephemeral-v2',
+            'algorithm': algorithmName,
           };
     final message = envelope == null
         ? digest
         : hexToBytes(_hash.canonicalObjectHash(envelope));
     final signed = await _algorithm.sign(message, keyPair: keyPair);
+    final pqcSignature = pqcKeyPair == null
+        ? null
+        : await _pqcBridge.signMlDsa65(
+            message: message,
+            secretKey: pqcKeyPair.secretKey,
+          );
     return PartySignature(
       role: role,
-      algorithm: context == null
-          ? 'Ed25519-demo-ephemeral'
-          : 'Ed25519-demo-ephemeral-v2',
+      algorithm: algorithmName,
       signedDigest: bytesToHex(digest),
       publicKey: base64UrlNoPadding(publicKey.bytes),
       signature: base64UrlNoPadding(signed.bytes),
@@ -101,6 +122,13 @@ class MockPartySigner implements PartySigner {
       identity: identityJson,
       schemaVersion: context == null ? 1 : 2,
       envelope: envelope,
+      pqcAlgorithm: pqcKeyPair == null ? null : _pqcBridge.algorithmName,
+      pqcPublicKey: pqcKeyPair == null
+          ? null
+          : base64UrlNoPadding(pqcKeyPair.publicKey),
+      pqcSignature: pqcSignature == null
+          ? null
+          : base64UrlNoPadding(pqcSignature),
     );
   }
 
@@ -115,7 +143,11 @@ class MockPartySigner implements PartySigner {
         }
         message = hexToBytes(signature.signedDigest);
       } else if (signature.schemaVersion == 2) {
-        if (signature.algorithm != 'Ed25519-demo-ephemeral-v2') return false;
+        final isHybrid = signature.algorithm == hybridV2Algorithm;
+        if (signature.algorithm != 'Ed25519-demo-ephemeral-v2' && !isHybrid) {
+          return false;
+        }
+        if (isHybrid && !signature.isPostQuantumHybrid) return false;
         final evidence = IdentityEvidence.fromJson(signature.identity);
         final binding = evidence.context;
         final envelope = signature.envelope;
@@ -139,6 +171,10 @@ class MockPartySigner implements PartySigner {
           'publicKeyFingerprint': _hash.keccakHex(
             base64UrlDecodeNoPadding(signature.publicKey),
           ),
+          if (isHybrid)
+            'pqcPublicKeyFingerprint': _hash.keccakHex(
+              base64UrlDecodeNoPadding(signature.pqcPublicKey!),
+            ),
           'challenge': binding.toJson(),
           'signedAt': signature.signedAt.toUtc().toIso8601String(),
           'algorithm': signature.algorithm,
@@ -149,6 +185,15 @@ class MockPartySigner implements PartySigner {
           return false;
         }
         message = hexToBytes(_hash.canonicalObjectHash(envelope));
+        if (isHybrid) {
+          if (signature.pqcAlgorithm != _pqcBridge.algorithmName) return false;
+          final pqcOk = await _pqcBridge.verifyMlDsa65(
+            message: message,
+            signature: base64UrlDecodeNoPadding(signature.pqcSignature!),
+            publicKey: base64UrlDecodeNoPadding(signature.pqcPublicKey!),
+          );
+          if (!pqcOk) return false;
+        }
       } else {
         return false;
       }

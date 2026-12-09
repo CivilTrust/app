@@ -48,3 +48,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Node dependencies (e.g. tool/web_pqc)
+node_modules/

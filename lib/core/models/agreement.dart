@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'party_signature.dart';
 
 enum AgreementState {
@@ -17,6 +20,41 @@ enum AgreementState {
   cancelled,
 }
 
+class AgreementAttachment {
+  const AgreementAttachment({
+    required this.id,
+    required this.mime,
+    required this.bytesBase64,
+    required this.hash,
+    this.caption = '',
+  });
+
+  factory AgreementAttachment.fromJson(Map<String, dynamic> json) =>
+      AgreementAttachment(
+        id: json['id'] as String,
+        mime: json['mime'] as String,
+        bytesBase64: json['bytes'] as String,
+        hash: json['hash'] as String,
+        caption: json['caption'] as String? ?? '',
+      );
+
+  final String id;
+  final String mime;
+  final String bytesBase64;
+  final String hash;
+  final String caption;
+
+  Uint8List get bytes => base64Decode(bytesBase64);
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'mime': mime,
+    'bytes': bytesBase64,
+    'hash': hash,
+    if (caption.isNotEmpty) 'caption': caption,
+  };
+}
+
 class AgreementDraft {
   const AgreementDraft({
     required this.id,
@@ -26,6 +64,7 @@ class AgreementDraft {
     required this.createdAt,
     this.templateId = 'custom-v1',
     this.fields = const {},
+    this.attachments = const [],
   });
 
   factory AgreementDraft.fromJson(Map<String, dynamic> json) => AgreementDraft(
@@ -38,6 +77,14 @@ class AgreementDraft {
     fields: json['fields'] == null
         ? const {}
         : Map<String, String>.from(json['fields'] as Map),
+    attachments: json['attachments'] == null
+        ? const []
+        : [
+            for (final item in (json['attachments'] as List))
+              AgreementAttachment.fromJson(
+                Map<String, dynamic>.from(item as Map),
+              ),
+          ],
   );
 
   final String id;
@@ -47,6 +94,7 @@ class AgreementDraft {
   final DateTime createdAt;
   final String templateId;
   final Map<String, String> fields;
+  final List<AgreementAttachment> attachments;
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -56,6 +104,8 @@ class AgreementDraft {
     'createdAt': createdAt.toUtc().toIso8601String(),
     'templateId': templateId,
     'fields': fields,
+    if (attachments.isNotEmpty)
+      'attachments': [for (final a in attachments) a.toJson()],
   };
 }
 

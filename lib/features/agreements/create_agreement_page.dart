@@ -20,6 +20,7 @@ import '../../core/models/party_role.dart';
 import '../workspace/workflow_rules.dart';
 import '../workspace/agreement_vault.dart';
 import '../artifacts/artifact_service.dart';
+import '../artifacts/image_attachment_helper.dart';
 import '../identity/identity_service.dart';
 import '../identity/identity_context.dart';
 import '../notary/notary_client.dart';
@@ -86,6 +87,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
   final formKey = GlobalKey<FormState>();
   ContractTemplate? selectedTemplate;
   AgreementDraft? reviewDraft;
+  List<AgreementAttachment> attachments = [];
   IdentityEvidence? identityA;
 
   /// Self-declared details behind [identityA] (manual mode only).
@@ -347,6 +349,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
       createdAt: DateTime.now().toUtc(),
       templateId: selectedTemplate!.id,
       fields: Map.unmodifiable(paymentFields),
+      attachments: List.unmodifiable(attachments),
     );
     // Validate everything before presenting the exact immutable snapshot A
     // will sign, including reference/version and beneficiary fields.
@@ -862,6 +865,12 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
                 ],
               ),
             ),
+          const SizedBox(height: 16),
+          AgreementPhotoPickerCard(
+            attachments: attachments,
+            enabled: !busy,
+            onChanged: (next) => setState(() => attachments = next),
+          ),
           const SizedBox(height: 16),
           Row(
             children: [

@@ -9,6 +9,9 @@ class PartySignature {
     required this.identity,
     this.schemaVersion = 1,
     this.envelope,
+    this.pqcAlgorithm,
+    this.pqcPublicKey,
+    this.pqcSignature,
   });
 
   factory PartySignature.fromJson(Map<String, dynamic> json) => PartySignature(
@@ -23,6 +26,9 @@ class PartySignature {
     envelope: json['envelope'] == null
         ? null
         : Map<String, dynamic>.from(json['envelope'] as Map),
+    pqcAlgorithm: json['pqcAlgorithm'] as String?,
+    pqcPublicKey: json['pqcPublicKey'] as String?,
+    pqcSignature: json['pqcSignature'] as String?,
   );
 
   final String role;
@@ -34,6 +40,14 @@ class PartySignature {
   final Map<String, dynamic> identity;
   final int schemaVersion;
   final Map<String, dynamic>? envelope;
+  final String? pqcAlgorithm;
+  final String? pqcPublicKey;
+  final String? pqcSignature;
+
+  bool get isPostQuantumHybrid =>
+      pqcAlgorithm != null &&
+      pqcPublicKey != null &&
+      pqcSignature != null;
 
   Map<String, Object?> toJson() => {
     'role': role,
@@ -47,5 +61,8 @@ class PartySignature {
       'schemaVersion': schemaVersion,
       'envelope': envelope,
     },
+    if (pqcAlgorithm != null) 'pqcAlgorithm': pqcAlgorithm,
+    if (pqcPublicKey != null) 'pqcPublicKey': pqcPublicKey,
+    if (pqcSignature != null) 'pqcSignature': pqcSignature,
   };
 }

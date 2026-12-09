@@ -73,4 +73,12 @@ Test PDF dùng Helvetica fixture có cảnh báo thiếu glyph tiếng Việt nh
 2. Xin SDK/sample iOS đúng loại CCCD, hỗ trợ iOS 26.2; AID, phương thức access, trust anchors, phạm vi kiểm data/chip/holder, license và quyền dùng CCCD cá nhân. Không coi plugin đọc tag chung là CCCD authentication.
 3. Nếu cần server verifier: API riêng với challenge, signed assertion/issuer key ID, policy/trust version, role/ceremony/key binding, verifiedAt/expiry, replay và privacy/retention. Chưa có API đó; app không giữ vendor server secret.
 4. Contracts/service vẫn nhận PDF hash và phát SCT/proof như trước; không nhận raw CCCD/chip/ảnh. SCT/Merkle không tự xác nhận danh tính. Coordinator chuyển ciphertext, không phải identity verifier.
-5. G2/G3 mới làm bridge Core NFC, runtime readingAvailable, entitlement/AID thật và SDK; G4 mới mở export thật sau chốt consent/privacy. Face ID không tự chứng minh chủ CCCD; chưa có liveness/đối chiếu chân dung.
+5. G2/G3 mới làm bridge NFC native (Android `IsoDep` hoặc iOS `CoreNFC`), runtime `readingAvailable`, entitlement/AID (`A0000002471001`) thật và parser ICAO 9303 (PACE/BAC, SOD, DG1/DG2/DG15); G4 mới mở export thật sau chốt consent/privacy. Face ID không tự chứng minh chủ thẻ; chưa có liveness/đối chiếu chân dung.
+
+## 5. Cập nhật Trust Anchor & Phạm vi Passport / Android (12/2026)
+
+- **Trust anchors đã tải & kiểm chứng cục bộ (repo root):**
+  - `icaopkd-002-complete-545.ldif` (`13,548,270 bytes`, ICAO PKD eMRTD CSCA Master List v545, 29 quốc gia, 138 DN entries, gồm 8 Master List chứa chứng thư Việt Nam).
+  - `ICAO_ML_20261013112327.ml` (`915,034 bytes`, UN CSCA Master List, chứa `C=VN, O=Vietnam Government Information Security Commission, CN=CSCA ePassport Vietnam`).
+- **Mở rộng hỗ trợ Hộ chiếu gắn chip (ePassport):** Hộ chiếu gắn chip và CCCD gắn chip dùng chung chuẩn **ICAO 9303** (chỉ khác khóa mở chip: MRZ 2 dòng cho hộ chiếu vs CAN 6 số / MRZ mặt sau cho CCCD). Với bộ CSCA Master List đã có, ứng dụng có thể xác minh Passive Authentication hoàn toàn offline cho **Hộ chiếu gắn chip Việt Nam** (`CSCA ePassport Vietnam`) và hộ chiếu quốc tế; riêng **CCCD gắn chip** do Bộ Công An (C06) cấp dùng CSCA nội địa riêng (không có trong `icaopkd-002-complete-545.ldif`), nên nếu chưa có CSCA C06 chỉ kiểm được PACE/BAC, tính nhất quán nội bộ của `SOD` và `Active Authentication (DG15)`.
+- **Làm rõ giới hạn Web NFC & đường chạy Android:** Web NFC (`NDEFReader` trên Chrome Android) chỉ hỗ trợ định dạng NDEF, **không** gửi được lệnh APDU ISO 7816 cho CCCD/ePassport. Trong khi iOS `CoreNFC` vẫn bị chặn bởi thiếu macOS/Xcode và Apple Developer Program, **Android native (`IsoDep`)** có thể build và test trực tiếp từ Windows với thiết bị Android có NFC.

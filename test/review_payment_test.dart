@@ -52,6 +52,7 @@ void main() {
       await tester.pumpAndSettle();
       await fill('Số tài khoản nhận tiền', '000000000001');
       await tester.ensureVisible(find.text('Tiếp tục xem lại'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Tiếp tục xem lại'));
       await tester.pumpAndSettle();
       final summary = find.byWidgetPredicate(

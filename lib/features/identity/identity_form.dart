@@ -7,6 +7,9 @@ import '../../ui/app_theme.dart';
 import '../../ui/form_fields.dart';
 import '../agreements/agreement_validator.dart';
 import '../workspace/agreement_vault.dart';
+import 'csca_trust_store_loader.dart';
+import 'document_reader_parser.dart';
+import 'icao_pkd_parser.dart';
 
 /// Vault record id for the user's own reusable details.
 const savedProfileId = 'profile:self';
@@ -74,6 +77,7 @@ class _IdentityFormState extends State<IdentityForm> {
   bool declared = false;
   bool saveForReuse = true;
   bool busy = false;
+  DocumentAutofillResult? lastAutofill;
 
   @override
   void initState() {
@@ -97,6 +101,46 @@ class _IdentityFormState extends State<IdentityForm> {
     declared = false;
   }
 
+  void _applyAutofill(DocumentAutofillResult result) {
+    setState(() {
+      documentType = IdentityProfile.documentTypes.containsKey(result.documentType)
+          ? result.documentType
+          : 'cccd';
+      name.text = result.fullName;
+      number.text = result.documentNumber;
+      if (result.dateOfBirth != null) dob.text = result.dateOfBirth!;
+      if (result.issuedDate != null) issued.text = result.issuedDate!;
+      if (result.issuedBy != null && result.issuedBy!.isNotEmpty) {
+        issuedBy.text = result.issuedBy!;
+      }
+      if (result.permanentAddress != null &&
+          result.permanentAddress!.isNotEmpty) {
+        permanent.text = result.permanentAddress!;
+        if (sameAddress) current.text = result.permanentAddress!;
+      }
+      declared = false;
+      lastAutofill = result;
+    });
+  }
+
+  Future<void> _openAutofillSheet() async {
+    CscaTrustStore? trustStore;
+    try {
+      trustStore = await CscaTrustStoreLoader.load();
+    } catch (_) {
+      // Trust store is optional for QR/MRZ autofill.
+    }
+    if (!mounted) return;
+    final result = await showModalBottomSheet<DocumentAutofillResult>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => _DocumentAutofillSheet(trustStore: trustStore),
+    );
+    if (result != null && mounted) {
+      _applyAutofill(result);
+    }
+  }
   @override
   void dispose() {
     for (final c in [name, dob, number, issued, issuedBy, permanent, current]) {
@@ -140,6 +184,34 @@ class _IdentityFormState extends State<IdentityForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: OutlinedButton.icon(
+              onPressed: enabled ? _openAutofillSheet : null,
+              icon: const Icon(Icons.qr_code_scanner_outlined),
+              label: const Text(
+                'Điền nhanh từ CCCD / Hộ chiếu (QR · MRZ · Chip)',
+              ),
+            ),
+          ),
+          if (lastAutofill != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: TrustNotice(
+                tone: lastAutofill!.warnings.isEmpty
+                    ? AppTone.info
+                    : AppTone.warning,
+                title: 'Đã điền nhanh từ ${lastAutofill!.sourceLabel}',
+                message: [
+                  if (lastAutofill!.checkDigitsValid == true)
+                    'Check digit ICAO 9303 hợp lệ.',
+                  if (lastAutofill!.passiveAuthResult != null)
+                    lastAutofill!.passiveAuthResult!.details,
+                  ...lastAutofill!.warnings,
+                  'Hãy kiểm tra lại các trường bên dưới và tích cam đoan trước khi xác nhận.',
+                ].join(' '),
+              ),
+            ),
           if (saved != null && widget.initial == null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -190,27 +262,46 @@ class _IdentityFormState extends State<IdentityForm> {
           TextFormField(
             controller: number,
             enabled: enabled,
-            keyboardType: TextInputType.number,
+            keyboardType: documentType == 'ho-chieu'
+                ? TextInputType.text
+                : TextInputType.number,
+            textCapitalization: TextCapitalization.characters,
             textInputAction: TextInputAction.next,
             maxLength: 12,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: [
+              documentType == 'ho-chieu'
+                  ? FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]'))
+                  : FilteringTextInputFormatter.digitsOnly,
+            ],
             autovalidateMode: AutovalidateMode.onUserInteraction,
-            decoration: const InputDecoration(
-              labelText: 'Số giấy tờ (12 số)',
-              helperText: 'Số định danh cá nhân in trên căn cước/CCCD.',
+            decoration: InputDecoration(
+              labelText: documentType == 'ho-chieu'
+                  ? 'Số hộ chiếu'
+                  : 'Số giấy tờ (12 số)',
+              helperText: documentType == 'ho-chieu'
+                  ? 'Số hộ chiếu (6–12 ký tự chữ/số, ví dụ: C1234567).'
+                  : 'Số định danh cá nhân in trên căn cước/CCCD.',
             ),
-            validator: (v) =>
-                _validator.validateDocumentNumber(v, dateOfBirth: dob.text),
+            validator: (v) => _validator.validateDocumentNumber(
+              v,
+              dateOfBirth: dob.text,
+              documentType: documentType,
+            ),
           ),
           const SizedBox(height: 4),
           DateFormField(
             controller: issued,
             enabled: enabled,
             label: 'Ngày cấp',
-            firstDate: DateTime(2016),
+            firstDate: documentType == 'ho-chieu'
+                ? DateTime(1990)
+                : DateTime(2016),
             lastDate: now,
-            validator: (v) =>
-                _validator.validateIssuedDate(v, dateOfBirth: dob.text),
+            validator: (v) => _validator.validateIssuedDate(
+              v,
+              dateOfBirth: dob.text,
+              documentType: documentType,
+            ),
           ),
           const SizedBox(height: 12),
           TextFormField(
@@ -231,6 +322,7 @@ class _IdentityFormState extends State<IdentityForm> {
               for (final suggestion in const [
                 'Bộ Công an',
                 'Cục Cảnh sát QLHC về TTXH',
+                'Cục Quản lý xuất nhập cảnh',
               ])
                 ActionChip(
                   label: Text(suggestion),
@@ -343,4 +435,117 @@ class IdentityProfileCard extends StatelessWidget {
         ? null
         : TextButton(onPressed: onEdit, child: const Text('Sửa')),
   );
+}
+
+class _DocumentAutofillSheet extends StatefulWidget {
+  const _DocumentAutofillSheet({this.trustStore});
+  final CscaTrustStore? trustStore;
+
+  @override
+  State<_DocumentAutofillSheet> createState() => _DocumentAutofillSheetState();
+}
+
+class _DocumentAutofillSheetState extends State<_DocumentAutofillSheet> {
+  final _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pasteFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    if (data?.text != null && data!.text!.trim().isNotEmpty) {
+      setState(() {
+        _controller.text = data.text!;
+        _error = null;
+      });
+    }
+  }
+
+  void _parseAndApply() {
+    try {
+      final parsed = DocumentReaderParser.parseAuto(
+        _controller.text,
+        trustStore: widget.trustStore,
+      );
+      Navigator.of(context).pop(parsed);
+    } on FormatException catch (e) {
+      setState(() => _error = e.message);
+    } catch (e) {
+      setState(() => _error = 'Không đọc được dữ liệu: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomInset),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Đọc & điền nhanh CCCD / Hộ chiếu',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Dán chuỗi QR trên mặt trước CCCD, 2–3 dòng MRZ (Hộ chiếu / CCCD mặt sau), hoặc JSON chip NFC (dg1 + sod). Dữ liệu được xử lý hoàn toàn cục bộ trên thiết bị.',
+            ),
+            if (widget.trustStore != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Trust anchor sẵn sàng: ${widget.trustStore!.certificates.length} CSCA (${widget.trustStore!.countries.length} quốc gia, có CSCA ePassport Việt Nam).',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            const SizedBox(height: 12),
+            TextField(
+              controller: _controller,
+              minLines: 4,
+              maxLines: 8,
+              decoration: InputDecoration(
+                labelText: 'Dữ liệu QR / MRZ / Chip JSON',
+                hintText:
+                    'VD QR CCCD: 001099012345||NGUYEN VAN A|01011990|Nam|Ha Noi|15052021\n'
+                    'Hoặc MRZ Hộ chiếu 2 dòng (44 ký tự/dòng)...',
+                errorText: _error,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _pasteFromClipboard,
+                  icon: const Icon(Icons.content_paste),
+                  label: const Text('Dán'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Đóng'),
+                ),
+                FilledButton.icon(
+                  onPressed: _parseAndApply,
+                  icon: const Icon(Icons.auto_fix_high),
+                  label: const Text('Phân tích & điền'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

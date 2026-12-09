@@ -49,6 +49,8 @@ dependencies:
   web: ^1.1.1
   path_provider: ^2.1.5
   web3dart: 3.0.3
+  image: ^4.10.2
+  quantum_crypto: ^0.0.2
 
 dev_dependencies:
   flutter_test:
@@ -60,7 +62,6 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
-  image: ^4.10.2
   zxing2: ^0.2.4
 
 # For information on the generic Dart part of this file, see the
@@ -78,6 +79,7 @@ flutter:
   assets:
     - template/Hop-dong-thue-nha-lam-tam-tru.docx
     - template/hop-dong-vay-tien_1009151044_2311232834.doc
+    - assets/trust_anchors/csca_master_list.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

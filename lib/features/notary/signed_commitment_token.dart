@@ -7,12 +7,13 @@ class SignedCommitmentToken {
     required this.message,
     required this.signer,
     required this.signature,
+    this.pqcAttestation,
   });
 
   factory SignedCommitmentToken.fromJson(Object? value) {
     final json = _object(value, 'sct');
     final version = _string(json, 'version');
-    if (version != '1.3.0') {
+    if (version != '1.3.0' && version != '1.5.0') {
       throw UnsupportedError('Unsupported SCT version: $version');
     }
     return SignedCommitmentToken._(
@@ -23,6 +24,9 @@ class SignedCommitmentToken {
           ? null
           : _hex(_string(json, 'signer'), 20, 'sct.signer'),
       signature: _hex(_string(json, 'signature'), 65, 'sct.signature'),
+      pqcAttestation: json['pqcAttestation'] == null
+          ? null
+          : Map<String, dynamic>.from(_object(json['pqcAttestation'], 'sct.pqcAttestation')),
     );
   }
 
@@ -33,6 +37,7 @@ class SignedCommitmentToken {
   /// Optional because the service's idempotent HTTP 200 response omits it.
   final String? signer;
   final String signature;
+  final Map<String, dynamic>? pqcAttestation;
 
   bool matchesAgreementHash(String hash) =>
       message.agreementHash.toLowerCase() == hash.toLowerCase();
@@ -43,6 +48,7 @@ class SignedCommitmentToken {
     'message': message.toJson(),
     if (signer != null) 'signer': signer,
     'signature': signature,
+    if (pqcAttestation != null) 'pqcAttestation': pqcAttestation,
   };
 }
 

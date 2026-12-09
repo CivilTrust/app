@@ -1,8 +1,10 @@
 # CivilTrust MVP
 
-## NFC readiness (G0/G1)
+## NFC readiness (G0/G1 & ePassport/CCCD ICAO 9303)
 
-See [NFC G0/G1 acceptance](docs/nfc-g0-g1-acceptance.md) for implemented bindings, tests and external blockers. Run `./nfc-preflight.ps1` for a read-only inventory. In the app open **⋮ → Công cụ & chẩn đoán → Kiểm tra NFC readiness**. `IDENTITY_MODE` accepts `mock` (default), `native-lab`, or `verified-native`; native modes fail closed until a real SDK/verifier is integrated and never fall back to mock. No real CCCD should be used in this release.
+See [NFC G0/G1 acceptance](docs/nfc-g0-g1-acceptance.md) for implemented bindings, tests, trust anchors, and external blockers. Run `./nfc-preflight.ps1` for a read-only inventory. In the app open **⋮ → Công cụ & chẩn đoán → Kiểm tra NFC readiness**. `IDENTITY_MODE` accepts `mock` (default), `native-lab`, or `verified-native`; native modes fail closed until the platform NFC bridge is wired and never fall back to mock.
+
+Target identity documents cover both **Vietnamese CCCD** and **ePassport (ICAO 9303)** via native NFC (`IsoDep` on Android / `CoreNFC` `NFCISO7816Tag` on iOS; Web NFC `NDEFReader` is NDEF-only and cannot exchange ISO 7816 APDU commands). Offline Passive Authentication trust anchors (`icaopkd-002-complete-545.ldif` v545 and `ICAO_ML_20261013112327.ml`) are available at the repo root and include `CSCA ePassport Vietnam` (*Vietnam Government Information Security Commission*) for ePassports; domestic CCCD (Bộ Công An / C06) shares the same ICAO 9303 PACE/BAC/SOD/AA flow but requires C06's separate national CSCA for root-chain validation.
 
 New agreements use demo signing envelopes v2; evidence ZIP v2 remains supported and the new B-proposal flow uses evidence v3 for immutable PDF plus evolving payment evidence. Legacy v1 remains readable with an identity-unbound warning. A valid demo signature is not CCCD or cardholder authentication. The manual iOS preflight workflow is unsigned compilation only, not a device-installable build or NFC acceptance; it has not been run. Both parties must use the updated app for new profiles.
 
@@ -25,7 +27,7 @@ The default UI uses the workspace described in [workspace acceptance](docs/works
 - SCT/evidence stays in `evidence.civiltrust.json`; it is never inserted back into the hashed PDF.
 - Export/import ZIP verifies the PDF hash, canonical evidence hash, and both mock signatures offline.
 
-Mock signatures use ephemeral Ed25519 keys and are demo evidence only. The `IdentityReader` and `PartySigner` boundaries are designed to be replaced by Core NFC and a Keychain/Secure Enclave signing ceremony later.
+Mock signatures use **Hybrid `ML-DSA-65` (FIPS 204) + `Ed25519`** on both native platforms (via `quantum_crypto` Rust FFI) and Flutter Web (via bundled `@noble/post-quantum` `web/pqc_ml_dsa65.js`), and are demo evidence only. The `IdentityReader` and `PartySigner` boundaries are designed to be replaced by native NFC (Android `IsoDep` / iOS `CoreNFC` for CCCD & ePassport) and hardware-backed PQC/Secure Enclave signing later. Draft attachments (up to 5 photos) are compressed on-device and embedded directly into `agreement.pdf` with zero external media server uploads.
 
 ## Run on Windows
 

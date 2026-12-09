@@ -173,6 +173,7 @@ class ArtifactService {
           pw.Text(d.terms),
           pw.SizedBox(height: 12),
           pw.Text('$amountLabel: ${DisplayFormatters.vnd(d.amountVnd)}'),
+          ..._embeddedDraftAttachments(d.attachments),
           pw.Divider(),
           _signatureBlock(
             'Bên A',
@@ -196,6 +197,7 @@ class ArtifactService {
             pw.Text(
               'Xác nhận lúc: ${session.payment!.confirmedAt.toUtc().toIso8601String()}',
             ),
+            ..._embeddedTransferImage(session.transfer),
           ],
           pw.Divider(),
           pw.Text('Mã nội dung đã ký: ${session.frozenDigest}'),
@@ -213,6 +215,90 @@ class ArtifactService {
       ),
     );
     return doc.save();
+  }
+
+  List<pw.Widget> _embeddedDraftAttachments(
+    List<AgreementAttachment> attachments,
+  ) {
+    if (attachments.isEmpty) return const [];
+    final widgets = <pw.Widget>[
+      pw.Divider(),
+      pw.Text(
+        'ẢNH ĐÍNH KÈM TRONG THỎA THUẬN (NHÚNG TRỰC TIẾP)',
+        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+      ),
+      pw.SizedBox(height: 6),
+    ];
+    for (var i = 0; i < attachments.length; i++) {
+      final item = attachments[i];
+      widgets.add(
+        pw.Inseparable(
+          child: pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 10),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'Ảnh ${i + 1}${item.caption.isEmpty ? '' : ': ${item.caption}'}',
+                  style: const pw.TextStyle(fontSize: 10),
+                ),
+                pw.SizedBox(height: 4),
+                pw.ConstrainedBox(
+                  constraints: const pw.BoxConstraints(maxHeight: 240),
+                  child: pw.Image(
+                    pw.MemoryImage(item.bytes),
+                    fit: pw.BoxFit.contain,
+                  ),
+                ),
+                pw.Text(
+                  'Hash ảnh (${item.mime}): ${item.hash}',
+                  style: const pw.TextStyle(
+                    fontSize: 8,
+                    color: PdfColors.grey700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return widgets;
+  }
+
+  List<pw.Widget> _embeddedTransferImage(Map<String, dynamic>? transfer) {
+    final attachment = transfer?['attachment'];
+    if (attachment is! Map) return const [];
+    final mime = attachment['mime']?.toString() ?? '';
+    final encoded = attachment['bytes']?.toString() ?? '';
+    if (!mime.startsWith('image/') || encoded.isEmpty) return const [];
+    try {
+      final bytes = base64UrlDecodeNoPadding(encoded);
+      return [
+        pw.SizedBox(height: 6),
+        pw.Inseparable(
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text(
+                'Ảnh chứng từ chuyển khoản đính kèm:',
+                style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+              ),
+              pw.SizedBox(height: 4),
+              pw.ConstrainedBox(
+                constraints: const pw.BoxConstraints(maxHeight: 220),
+                child: pw.Image(
+                  pw.MemoryImage(bytes),
+                  fit: pw.BoxFit.contain,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ];
+    } catch (_) {
+      return const [];
+    }
   }
 
   pw.Widget _signatureBlock(
@@ -239,7 +325,11 @@ class ArtifactService {
               pw.Text('Ngày sinh: ${value('dateOfBirth')}'),
             if (value('documentNumber').isNotEmpty)
               pw.Text(
-                '${value('documentType') == 'can-cuoc' ? 'Số căn cước' : 'Số CCCD'}: ${value('documentNumber')}',
+                '${switch (value('documentType')) {
+                  'can-cuoc' => 'Số căn cước',
+                  'ho-chieu' => 'Số hộ chiếu',
+                  _ => 'Số CCCD',
+                }}: ${value('documentNumber')}',
               ),
             if (value('issuedDate').isNotEmpty || value('issuedBy').isNotEmpty)
               pw.Text(

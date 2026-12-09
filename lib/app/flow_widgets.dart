@@ -176,11 +176,11 @@ class IdentitySummary extends StatelessWidget {
     );
     final selfDeclared = identity['source'] == 'self-declared';
     final tone = selfDeclared ? AppTone.info : AppTone.mock;
-    final docLabel = attributes['documentType'] == 'cccd'
-        ? 'CCCD'
-        : selfDeclared
-        ? 'Căn cước'
-        : 'CCCD';
+    final docLabel = switch (attributes['documentType']) {
+      'ho-chieu' => 'Hộ chiếu',
+      'cccd' => 'CCCD',
+      _ => selfDeclared ? 'Căn cước' : 'CCCD',
+    };
     final address = attributes['permanentAddress']?.toString() ?? '';
     final current = attributes['currentAddress']?.toString() ?? '';
     return Container(
