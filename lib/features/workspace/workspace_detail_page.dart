@@ -1,4 +1,5 @@
 import '../agreements/agreement_validator.dart';
+import '../artifacts/protected_bundle.dart';
 import '../../ui/form_fields.dart';
 
 import 'package:file_saver/file_saver.dart';
@@ -519,11 +520,11 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
   });
   Future<void> download() => run(() async {
     final bundle = await artifacts.local(widget.localId);
-    await FileSaver.instance.saveFile(
-      name: 'civiltrust-${session.draft.id}',
-      bytes: bundle.zip,
-      fileExtension: 'zip',
-      mimeType: MimeType.zip,
+    if (!mounted) return;
+    await exportBundleWithOptionalPassword(
+      context,
+      baseName: 'civiltrust-${session.draft.id}',
+      zipBytes: bundle.zip,
     );
   });
   @override

@@ -9,6 +9,7 @@ import '../signing/mock_party_signer.dart';
 import '../signing/session_validator.dart';
 import 'artifact_service.dart';
 import 'bundle_verifier.dart';
+import 'protected_bundle.dart';
 
 export 'bundle_verifier.dart';
 
@@ -31,9 +32,31 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
   Future<void> verify() async {
     final picked = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: ['zip'],
+      allowedExtensions: ['zip', 'ctbundle'],
     );
     if (picked == null) return;
+    var rawBytes = await picked.readAsBytes();
+    if (ProtectedBundleCodec.isProtectedBundle(rawBytes)) {
+      if (!mounted) return;
+      final password = await promptBundlePassword(context);
+      if (password == null) return;
+      try {
+        rawBytes = await ProtectedBundleCodec.decryptZip(rawBytes, password);
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          error = e.toString();
+          results = const [
+            VerificationResult(
+              'Mở khóa gói bảo vệ',
+              'Sai mật khẩu hoặc gói đã bị hỏng.',
+              VerificationLevel.invalid,
+            ),
+          ];
+        });
+        return;
+      }
+    }
     setState(() {
       busy = true;
       error = null;
@@ -45,7 +68,7 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
     try {
       final restored = ArtifactService(
         const HashService(),
-      ).restoreBundle(await picked.readAsBytes());
+      ).restoreBundle(rawBytes);
       await SessionValidator(
         const HashService(),
         MockPartySigner(),

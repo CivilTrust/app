@@ -21,6 +21,7 @@ import '../workspace/workflow_rules.dart';
 import '../workspace/agreement_vault.dart';
 import '../artifacts/artifact_service.dart';
 import '../artifacts/image_attachment_helper.dart';
+import '../artifacts/protected_bundle.dart';
 import '../identity/identity_service.dart';
 import '../identity/identity_context.dart';
 import '../notary/notary_client.dart';
@@ -1263,14 +1264,13 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
         ),
         const SizedBox(height: 8),
         FilledButton.icon(
-          onPressed: () => FileSaver.instance.saveFile(
-            name: 'civiltrust-${session!.draft.id}',
-            bytes: bundle!.zip,
-            fileExtension: 'zip',
-            mimeType: MimeType.zip,
+          onPressed: () => exportBundleWithOptionalPassword(
+            context,
+            baseName: 'civiltrust-${session!.draft.id}',
+            zipBytes: bundle!.zip,
           ),
           icon: const Icon(Icons.download),
-          label: const Text('Tải lại hồ sơ ZIP'),
+          label: const Text('Xuất hồ sơ (ZIP / có mật khẩu)'),
         ),
         TextButton(onPressed: reset, child: const Text('Tạo hợp đồng khác')),
       ],
