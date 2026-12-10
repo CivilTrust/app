@@ -110,7 +110,7 @@ put notary/relayer private keys or cluster secrets in Flutter defines.
 
 Windows can develop and test the Flutter Web/shared Dart code, but cannot build or install the iOS target. An iOS build requires macOS, Xcode, Apple signing, and a physical iPhone for NFC. The simulator cannot test real NFC.
 
-`IosIdentityReader` is currently a deliberate seam, not a fake production implementation. Real CCCD support still requires the approved CCCD protocol/SDK, trust anchors, ISO 7816 APDU handling, Core NFC entitlement, privacy review, and tests on an iPhone.
+`IosIdentityReader` remains a deliberate seam on iOS until macOS/Xcode signing and Core NFC entitlement are available. On **Android**, `AndroidNfcIdentityReader` (`Icao9303NfcReader.kt` via `MethodChannel('civiltrust/nfc')`) implements ICAO 9303 `IsoDep` BAC, Secure Messaging, `EF.DG1`/`EF.SOD`/`EF.DG15` reading, and Active Authentication (`INTERNAL AUTHENTICATE`) bound to the ceremony challenge, and `VerifyBundlePage` verifies `EF.SOD` against the bundled ICAO PKD CSCA Master List (`csca_master_list.json`) plus `DG15` Active Auth offline.
 
 ## Deliberate MVP limits
 

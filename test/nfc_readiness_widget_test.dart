@@ -2,6 +2,7 @@ import 'package:civiltrust_app/core/config/app_config.dart';
 import 'package:civiltrust_app/features/agreements/create_agreement_page.dart';
 import 'package:civiltrust_app/features/identity/identity_service.dart';
 import 'package:civiltrust_app/features/identity/nfc_readiness_page.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,6 +30,8 @@ void main() {
   testWidgets('native mode cannot advance A using a hidden mock reader', (
     tester,
   ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     const config = AppConfig(
       coordinatorBaseUrl: 'http://localhost:8788',
       notaryBaseUrl: '',

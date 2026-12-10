@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/models/identity_evidence.dart';
 import '../../core/models/identity_profile.dart';
+import 'android_nfc_identity_reader.dart';
 import 'identity_context.dart';
 import 'identity_reader.dart';
 import 'ios_identity_reader.dart';
@@ -57,22 +58,31 @@ class IdentityService {
     required this.mode,
     required this.reader,
     this.isNativeIos = false,
+    this.isNativeAndroid = false,
     this.timeout = const Duration(seconds: 45),
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
-  factory IdentityService.forMode(IdentityMode mode) => IdentityService(
-    mode: mode,
-    reader: mode == IdentityMode.mock
-        ? MockIdentityReader()
-        : IosIdentityReader(),
-    isNativeIos: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS,
-  );
+  factory IdentityService.forMode(IdentityMode mode) {
+    final isIos = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    return IdentityService(
+      mode: mode,
+      reader: mode == IdentityMode.mock
+          ? MockIdentityReader()
+          : (mode != IdentityMode.manual && isAndroid)
+          ? AndroidNfcIdentityReader()
+          : IosIdentityReader(),
+      isNativeIos: isIos,
+      isNativeAndroid: isAndroid,
+    );
+  }
 
   final IdentityMode mode;
   final IdentityReader reader;
   final DateTime Function() _clock;
   final bool isNativeIos;
+  final bool isNativeAndroid;
   final Duration timeout;
   Completer<void>? _cancellation;
   bool _busy = false;
@@ -84,16 +94,18 @@ class IdentityService {
       ? 'Bạn tự nhập thông tin theo giấy tờ tùy thân. Ứng dụng không đọc chip và không xác minh với cơ quan cấp; thông tin được ghi là "tự khai".'
       : isMock
       ? 'Dữ liệu mô phỏng; không đọc hoặc xác thực chip CCCD. Không nhập CCCD thật.'
+      : isNativeAndroid
+      ? 'Chế độ NFC thật (Android IsoDep): không cho tự gõ tay; chạm chip CCCD/Hộ chiếu để kiểm tra EF.SOD + Active Auth.'
       : 'NFC native chưa sẵn sàng: thiếu SDK/verifier và bản iOS đã ký. Không tự chuyển sang mock; chưa đọc hoặc upload CCCD thật.';
 
   Future<IdentityCapability> capability() async {
     if (isManual) {
       return const IdentityCapability(true, 'Nhập thông tin tự khai.');
     }
-    if (!isMock && !isNativeIos) {
+    if (!isMock && !isNativeIos && !isNativeAndroid) {
       return const IdentityCapability(
         false,
-        'Đọc NFC cần app iOS native, không chạy trên Web/Windows.',
+        'Đọc NFC cần app Android/iOS native, không chạy trên Web/Windows.',
         IdentityErrorCode.unsupported,
       );
     }
@@ -216,13 +228,27 @@ class IdentityService {
                 code: available.error!,
               );
             }
-            // G1 must never read real PII into the old agreement/artifact pipeline.
-            // Lab transport and real verification are gated until G2/G3.
-            if (!isMock) {
+            // iOS CoreNFC remains gated at G1 until Apple signing & CoreNFC bridge exist.
+            // Android IsoDep (isNativeAndroid) runs real ICAO 9303 BAC + SOD + DG15.
+            if (!isMock && !isNativeAndroid) {
               throw const IdentityReaderException(
                 'Luồng CCCD thật chưa được mở ở G1.',
                 code: IdentityErrorCode.verifierUnavailable,
               );
+            }
+            if (!isMock && isNativeAndroid) {
+              final r = reader;
+              final evidence = r is AndroidNfcIdentityReader
+                  ? await r.read(role: context.role, context: context)
+                  : await r.read(role: context.role);
+              if (mode == IdentityMode.verifiedNative &&
+                  !evidence.isChipVerified) {
+                throw const IdentityReaderException(
+                  'Chế độ verified-native yêu cầu xác thực chip ICAO 9303 (CSCA SOD hoặc Active Auth).',
+                  code: IdentityErrorCode.authenticationFailed,
+                );
+              }
+              return evidence;
             }
             final evidence = await reader.read(role: context.role);
             if (evidence.source != 'mock' ||

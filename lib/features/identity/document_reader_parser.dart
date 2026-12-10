@@ -617,3 +617,152 @@ class Icao9303SodVerifier {
     return true;
   }
 }
+
+class ActiveAuthResult {
+  const ActiveAuthResult({
+    required this.verified,
+    required this.details,
+    this.algorithm,
+  });
+
+  final bool verified;
+  final String? algorithm;
+  final String details;
+}
+
+/// Verifies ICAO 9303 Active Authentication (`EF.DG15` SubjectPublicKeyInfo
+/// against the `INTERNAL AUTHENTICATE` signature over an 8-byte challenge).
+class Icao9303ActiveAuthVerifier {
+  static ActiveAuthResult verify({
+    required Uint8List dg15Bytes,
+    required Uint8List challenge8,
+    required Uint8List signature,
+  }) {
+    try {
+      if (challenge8.length != 8) {
+        return const ActiveAuthResult(
+          verified: false,
+          details: 'Challenge Active Auth phải đúng 8 byte.',
+        );
+      }
+      var root = DerNode.parse(dg15Bytes);
+      // EF.DG15 wraps SubjectPublicKeyInfo inside application tag 0x6F (tagNumber 15).
+      if (root.tagClass == 1 && root.tagNumber == 15 && root.children.isNotEmpty) {
+        root = root.children.first;
+      }
+      if (root.children.length < 2) {
+        return const ActiveAuthResult(
+          verified: false,
+          details: 'EF.DG15 không đúng cấu trúc SubjectPublicKeyInfo.',
+        );
+      }
+
+      final algOid = root.children[0].children[0].decodeOid();
+      final bitString = root.children[1].contentBytes;
+      if (bitString.isEmpty) {
+        return const ActiveAuthResult(
+          verified: false,
+          details: 'EF.DG15 thiếu public key bytes.',
+        );
+      }
+      // Skip unused-bits byte (0x00) in BIT STRING.
+      final keyBytes = Uint8List.sublistView(bitString, 1);
+
+      if (algOid == '1.2.840.113549.1.1.1') {
+        final rsaSeq = DerNode.parse(keyBytes);
+        if (rsaSeq.children.length < 2) {
+          return const ActiveAuthResult(
+            verified: false,
+            algorithm: 'RSA',
+            details: 'Khóa RSA trong EF.DG15 không hợp lệ.',
+          );
+        }
+        final modulus = _decodeUnsignedBigInt(rsaSeq.children[0].contentBytes);
+        final exponent = _decodeUnsignedBigInt(rsaSeq.children[1].contentBytes);
+        final pubKey = pc.RSAPublicKey(modulus, exponent);
+
+        // Raw RSA public-key exponentiation: m = s^e mod n
+        final s = _decodeUnsignedBigInt(signature);
+        final m = s.modPow(pubKey.exponent!, pubKey.modulus!);
+        final k = (pubKey.modulus!.bitLength + 7) ~/ 8;
+        final recovered = _bigIntToBytes(m, k);
+
+        // Check ISO/IEC 9796-2 format: 0x6A || M1 || Hash(M1 || RND) || 0xBC (or 0xCC with hash OID)
+        if (recovered.length >= 24 && recovered[0] == 0x6A) {
+          final trailer = recovered.last;
+          final hashLen = trailer == 0xBC ? 20 : (recovered.length >= 36 ? 32 : 20);
+          final m1End = recovered.length - 1 - hashLen - (trailer == 0xCC ? 1 : 0);
+          if (m1End > 1) {
+            final m1 = recovered.sublist(1, m1End);
+            final embeddedDigest = recovered.sublist(m1End, m1End + hashLen);
+            final input = Uint8List.fromList([...m1, ...challenge8]);
+            final computed = hashLen == 32
+                ? pc.SHA256Digest().process(input)
+                : pc.SHA1Digest().process(input);
+            if (_bytesEqual(Uint8List.fromList(embeddedDigest), computed)) {
+              return const ActiveAuthResult(
+                verified: true,
+                algorithm: 'RSA-ISO9796-2',
+                details: 'Active Authentication (DG15) hợp lệ: chip vật lý đã ký challenge.',
+              );
+            }
+          }
+        }
+
+        // Also support standard PKCS#1 v1.5 SHA-256 verification if chip uses it.
+        final signer = pc.RSASigner(pc.SHA256Digest(), '0609608648016503040201');
+        signer.init(false, pc.PublicKeyParameter<pc.RSAPublicKey>(pubKey));
+        if (signer.verifySignature(challenge8, pc.RSASignature(signature))) {
+          return const ActiveAuthResult(
+            verified: true,
+            algorithm: 'RSA-PKCS1v15-SHA256',
+            details: 'Active Authentication (DG15) hợp lệ: chip vật lý đã ký challenge.',
+          );
+        }
+
+        return const ActiveAuthResult(
+          verified: false,
+          algorithm: 'RSA',
+          details: 'Chữ ký Active Authentication (DG15) không khớp challenge.',
+        );
+      }
+
+      return ActiveAuthResult(
+        verified: false,
+        algorithm: algOid,
+        details: 'Thuật toán DG15 ($algOid) chưa hỗ trợ kiểm tra cục bộ.',
+      );
+    } catch (e) {
+      return ActiveAuthResult(
+        verified: false,
+        details: 'Lỗi kiểm tra Active Authentication (DG15): $e',
+      );
+    }
+  }
+
+  static BigInt _decodeUnsignedBigInt(Uint8List bytes) {
+    var result = BigInt.zero;
+    for (final b in bytes) {
+      result = (result << 8) | BigInt.from(b);
+    }
+    return result;
+  }
+
+  static Uint8List _bigIntToBytes(BigInt value, int length) {
+    final out = Uint8List(length);
+    var v = value;
+    for (var i = length - 1; i >= 0; i--) {
+      out[i] = (v & BigInt.from(0xFF)).toInt();
+      v >>= 8;
+    }
+    return out;
+  }
+
+  static bool _bytesEqual(Uint8List a, Uint8List b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../app/flow_widgets.dart';
 import '../../core/config/app_config.dart';
 import '../../core/crypto/hash_service.dart';
+import '../identity/csca_trust_store_loader.dart';
+import '../identity/icao_pkd_parser.dart';
 import '../signing/mock_party_signer.dart';
 import '../signing/session_validator.dart';
 import 'artifact_service.dart';
@@ -99,11 +101,27 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
         const HashService(),
         MockPartySigner(),
       ).validate(restored.evidence.session, requirePartyB: true);
+      CscaTrustStore? trustStore;
+      try {
+        trustStore = await CscaTrustStoreLoader.load();
+      } catch (_) {}
+      final baseResults = verificationResultsFor(
+        restored.evidence,
+        widget.config,
+      );
+      final chipResult = chipVerificationResultFor(
+        restored.evidence,
+        trustStore: trustStore,
+      );
+      final updatedResults = [
+        for (final r in baseResults)
+          if (r.label == chipResult.label) chipResult else r,
+      ];
       if (!mounted) return;
       setState(() {
         bundle = restored;
         documentHash = restored.evidence.documentHash;
-        results = verificationResultsFor(restored.evidence, widget.config);
+        results = updatedResults;
       });
     } catch (exception) {
       if (!mounted) return;

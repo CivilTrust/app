@@ -1,4 +1,9 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import '../../core/config/app_config.dart';
+import '../../core/crypto/hash_service.dart';
+import '../../core/encoding/encoding_utils.dart';
 import '../notary/merkle_verifier.dart';
 import '../notary/notary_client.dart';
 import '../notary/registry_rpc_client.dart';
@@ -9,6 +14,7 @@ import '../../core/models/identity_evidence.dart';
 import '../../core/models/identity_profile.dart';
 import '../../core/models/party_signature.dart';
 import '../identity/document_reader_parser.dart';
+import '../identity/icao_pkd_parser.dart';
 import 'evidence_manifest.dart';
 
 enum VerificationLevel {
@@ -68,12 +74,7 @@ List<VerificationResult> verificationResultsFor(
     _signatureText(manifest.session.partyB),
     VerificationLevel.valid,
   ),
-  VerificationResult(
-    'Xác thực CCCD / chủ thẻ',
-    'Bên A: ${_assurance(manifest.session.partyA)}. Bên B: ${_assurance(manifest.session.partyB)}. '
-        'Ứng dụng không xác thực CCCD thật bằng chip hay với cơ quan cấp; chữ ký không chứng minh người ký là chủ giấy tờ. Offline không kiểm được challenge đã dùng trên toàn hệ thống.',
-    VerificationLevel.notConfigured,
-  ),
+  chipVerificationResultFor(manifest),
   VerificationResult(
     'Xác nhận nhận tiền',
     manifest.session.payment == null
@@ -475,4 +476,156 @@ VerificationResult verifyPartyDocumentId({
     'Khớp số giấy tờ $inputNumber của ${evidence.displayName}${extraChecks.isEmpty ? '' : ' (${extraChecks.join(', ')})'}. $commitmentNote',
     VerificationLevel.valid,
   );
+}
+
+/// Offline cryptographic verification of ICAO 9303 chip proofs (`EF.DG1`,
+/// `EF.SOD` against [trustStore], and `EF.DG15` Active Authentication) stored
+/// inside [manifest].
+VerificationResult chipVerificationResultFor(
+  EvidenceManifest manifest, {
+  CscaTrustStore? trustStore,
+}) {
+  final a = _verifySinglePartyChip(
+    manifest.session.partyA,
+    'Bên A',
+    trustStore: trustStore,
+  );
+  final b = _verifySinglePartyChip(
+    manifest.session.partyB,
+    'Bên B',
+    trustStore: trustStore,
+  );
+
+  if (a.level == VerificationLevel.invalid ||
+      b.level == VerificationLevel.invalid) {
+    return VerificationResult(
+      'Xác thực CCCD / chủ thẻ',
+      'Bên A: ${a.detail} Bên B: ${b.detail}',
+      VerificationLevel.invalid,
+    );
+  }
+  if (a.level == VerificationLevel.valid &&
+      b.level == VerificationLevel.valid) {
+    return VerificationResult(
+      'Xác thực CCCD / chủ thẻ',
+      'Bên A: ${a.detail} Bên B: ${b.detail}',
+      VerificationLevel.valid,
+    );
+  }
+  if (a.level == VerificationLevel.valid ||
+      b.level == VerificationLevel.valid) {
+    return VerificationResult(
+      'Xác thực CCCD / chủ thẻ',
+      'Bên A: ${a.detail} Bên B: ${b.detail}',
+      VerificationLevel.present,
+    );
+  }
+  return VerificationResult(
+    'Xác thực CCCD / chủ thẻ',
+    'Bên A: ${_assurance(manifest.session.partyA)}. Bên B: ${_assurance(manifest.session.partyB)}. '
+        'Ứng dụng không xác thực CCCD thật bằng chip hay với cơ quan cấp; chữ ký không chứng minh người ký là chủ giấy tờ. Offline không kiểm được challenge đã dùng trên toàn hệ thống.',
+    VerificationLevel.notConfigured,
+  );
+}
+
+VerificationResult _verifySinglePartyChip(
+  PartySignature? sig,
+  String label, {
+  CscaTrustStore? trustStore,
+}) {
+  if (sig == null) {
+    return VerificationResult(label, 'chưa có chữ ký.', VerificationLevel.unavailable);
+  }
+  final IdentityEvidence evidence;
+  try {
+    evidence = IdentityEvidence.fromJson(sig.identity);
+  } catch (_) {
+    return VerificationResult(label, 'dữ liệu danh tính lỗi.', VerificationLevel.invalid);
+  }
+  if (!evidence.isChipVerified) {
+    return VerificationResult(
+      label,
+      evidence.assuranceLabel,
+      VerificationLevel.notConfigured,
+    );
+  }
+
+  try {
+    final proof = evidence.proof!;
+    final dg1Bytes = base64Decode(proof['dg1'] as String);
+    final sodBytes = base64Decode(proof['sod'] as String);
+    final mrz = DocumentReaderParser.extractMrzFromDg1(dg1Bytes);
+    final parsed = DocumentReaderParser.parseMrz(mrz);
+
+    final storedNum = (evidence.attributes['documentNumber'] ?? '').toUpperCase();
+    if (storedNum.isNotEmpty && parsed.documentNumber != storedNum) {
+      return VerificationResult(
+        label,
+        'EF.DG1 không khớp số giấy tờ trong hồ sơ.',
+        VerificationLevel.invalid,
+      );
+    }
+
+    final pa = Icao9303SodVerifier.verify(
+      sodBytes: sodBytes,
+      dg1Bytes: dg1Bytes,
+      trustStore: trustStore,
+    );
+    if (!pa.dg1HashValid || !pa.sodSignatureValid) {
+      return VerificationResult(
+        label,
+        'EF.SOD không khớp EF.DG1 (${pa.details}).',
+        VerificationLevel.invalid,
+      );
+    }
+
+    final dg15B64 = proof['dg15'] as String?;
+    final aaChallengeHex = proof['aaChallengeHex'] as String?;
+    final aaSigB64 = proof['aaSignature'] as String?;
+    if (dg15B64 != null && aaChallengeHex != null && aaSigB64 != null) {
+      final ctx = evidence.context;
+      if (ctx != null) {
+        final expectedFull = hexToBytes(
+          const HashService().keccakHex(
+            utf8.encode('${ctx.ceremonyId}:${ctx.challengeId}:${sig.role}'),
+          ),
+        );
+        final expectedHex = bytesToHex(
+          Uint8List.sublistView(expectedFull, 0, 8),
+        ).replaceFirst('0x', '');
+        if (aaChallengeHex.toLowerCase() != expectedHex.toLowerCase()) {
+          return VerificationResult(
+            label,
+            'Challenge Active Auth không khớp ceremonyId/challengeId của hợp đồng.',
+            VerificationLevel.invalid,
+          );
+        }
+      }
+      final aa = Icao9303ActiveAuthVerifier.verify(
+        dg15Bytes: base64Decode(dg15B64),
+        challenge8: hexToBytes('0x$aaChallengeHex'),
+        signature: base64Decode(aaSigB64),
+      );
+      if (!aa.verified) {
+        return VerificationResult(label, aa.details, VerificationLevel.invalid);
+      }
+      return VerificationResult(
+        label,
+        'EF.SOD + Active Auth (DG15) hợp lệ${pa.cscaTrusted ? ' · ${pa.details}' : ''}.',
+        VerificationLevel.valid,
+      );
+    }
+
+    return VerificationResult(
+      label,
+      'EF.SOD hợp lệ (${pa.details}).',
+      pa.cscaTrusted ? VerificationLevel.valid : VerificationLevel.present,
+    );
+  } catch (e) {
+    return VerificationResult(
+      label,
+      'Lỗi kiểm tra bằng chứng chip: $e',
+      VerificationLevel.invalid,
+    );
+  }
 }

@@ -112,18 +112,32 @@ class IdentityEvidence {
       proof == null &&
       identityCommitment == selfDeclaredCommitment(attributes);
 
-  /// Identities the demo device signer may bind. Chip-level assurance stays
-  /// rejected until a trusted verifier exists (fail closed).
-  bool get acceptedForSigning => isMock || isSelfDeclared;
+  bool get isChipVerified =>
+      source == 'icao9303-nfc' &&
+      (assurance == IdentityAssurance.chipAuthenticated ||
+          assurance == IdentityAssurance.dataAuthenticated) &&
+      proof != null &&
+      proof!['dg1'] is String &&
+      proof!['sod'] is String;
+
+  /// Identities the device signer may bind: mock, self-declared, or real
+  /// ICAO 9303 chip-authenticated evidence.
+  bool get acceptedForSigning => isMock || isSelfDeclared || isChipVerified;
 
   static const selfDeclaredSource = 'self-declared';
 
   /// Short Vietnamese label for UI/PDF.
-  String get assuranceLabel => isSelfDeclared
-      ? 'Tự khai — chưa xác minh bằng chip căn cước'
-      : isMock
-      ? 'Dữ liệu mô phỏng — chưa xác thực chip'
-      : 'Chưa xác minh';
+  String get assuranceLabel => switch (assurance) {
+    IdentityAssurance.chipAuthenticated =>
+      'Đã xác thực chip ICAO 9303 (SOD + Active Auth)',
+    IdentityAssurance.dataAuthenticated =>
+      'Đã xác thực dữ liệu chip ICAO 9303 (CSCA SOD)',
+    IdentityAssurance.selfDeclared when isSelfDeclared =>
+      'Tự khai — chưa xác minh bằng chip căn cước',
+    IdentityAssurance.mock when isMock =>
+      'Dữ liệu mô phỏng — chưa xác thực chip',
+    _ => 'Chưa xác minh',
+  };
 
   Map<String, Object?> toJson() => {
     'source': source,
