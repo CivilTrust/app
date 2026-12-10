@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../app/flow_widgets.dart';
 import '../../core/formatting/display_formatters.dart';
 import '../../core/models/agreement.dart';
+import '../../ui/app_theme.dart';
 import 'payment_details.dart';
 import 'payment_qr_actions.dart';
 
@@ -137,27 +138,88 @@ class _PaymentQrCardState extends State<PaymentQrCard> {
     }
   }
 
-  Widget detail(String label, String display, String value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
-              SelectableText(display),
-            ],
+  Widget detail(String label, String display, String value) => Builder(
+    builder: (context) {
+      final palette = AppPalette.of(context);
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: palette.divider)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 4,
+              child: Text(
+                label,
+                style: TextStyle(fontSize: 13, color: palette.muted),
+              ),
+            ),
+            Expanded(
+              flex: 6,
+              child: SelectableText(
+                display,
+                textAlign: TextAlign.end,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: palette.ink,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Sao chép $label',
+              onPressed: () => copy(value),
+              icon: Icon(Icons.copy, size: 18, color: palette.muted),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
+  Widget _actionTile({
+    required IconData icon,
+    required String label,
+    required VoidCallback? onPressed,
+  }) => Builder(
+    builder: (context) {
+      final palette = AppPalette.of(context);
+      return Material(
+        color: palette.fill,
+        borderRadius: AppRadius.large,
+        child: InkWell(
+          borderRadius: AppRadius.large,
+          onTap: onPressed,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: 20,
+                    color: onPressed == null ? palette.muted : palette.ink,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: onPressed == null ? palette.muted : palette.ink,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
-        IconButton(
-          tooltip: 'Sao chép $label',
-          onPressed: () => copy(value),
-          icon: const Icon(Icons.copy, size: 20),
-        ),
-      ],
-    ),
+      );
+    },
   );
 
   @override
@@ -171,66 +233,96 @@ class _PaymentQrCardState extends State<PaymentQrCard> {
             'Không sửa hồ sơ đã ký để ép tạo QR; hãy kiểm tra và tạo phiên mới.',
       );
     }
-    return SectionCard(
-      title: 'Chuyển khoản cho Bên A',
-      icon: Icons.account_balance,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (png != null)
-            Center(
-              child: Image.memory(
-                png!,
-                width: 240,
-                height: 240,
-                filterQuality: FilterQuality.none,
-                semanticLabel: 'VietQR chuyển cho Bên A',
-              ),
-            )
-          else if (imageFailed)
-            TextButton(
-              onPressed: () {
-                setState(() => imageFailed = false);
-                prepareImage(generation);
-              },
-              child: const Text('Thử tạo lại ảnh QR'),
-            )
-          else
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: LinearProgressIndicator(),
-            ),
-          detail('BIN ngân hàng', payment.bankBin, payment.bankBin),
-          detail('Số tài khoản', payment.accountNumber, payment.accountNumber),
-          detail(
-            'Tên do Bên A cung cấp',
-            payment.accountName,
-            payment.accountName,
+    final palette = AppPalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+          decoration: BoxDecoration(
+            color: palette.fill,
+            borderRadius: AppRadius.card,
           ),
-          detail(
-            'Số tiền',
-            DisplayFormatters.vnd(payment.amount),
-            payment.amount.toString(),
-          ),
-          detail('Nội dung chuyển khoản', payment.purpose, payment.purpose),
-          if (payment.legacyReference)
-            const Text(
-              'Hồ sơ cũ: giữ nội dung chuyển khoản đã dùng. Nội dung này có thể trùng với hồ sơ khác; kiểm tra cả tài khoản và số tiền.',
-            ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          child: Column(
             children: [
-              OutlinedButton.icon(
+              Text(
+                'Số tiền cần chuyển cho Bên A',
+                style: TextStyle(fontSize: 13, color: palette.muted),
+              ),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  DisplayFormatters.vnd(payment.amount).replaceAll(' VNĐ', '₫'),
+                  style: TextStyle(
+                    fontFamily: AppFonts.mono,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w700,
+                    color: palette.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: AppRadius.card,
+            border: Border.all(color: palette.line),
+          ),
+          child: Column(
+            children: [
+              if (png != null)
+                Image.memory(
+                  png!,
+                  width: 200,
+                  height: 200,
+                  filterQuality: FilterQuality.none,
+                  semanticLabel: 'VietQR chuyển cho Bên A',
+                )
+              else if (imageFailed)
+                TextButton(
+                  onPressed: () {
+                    setState(() => imageFailed = false);
+                    prepareImage(generation);
+                  },
+                  child: const Text('Thử tạo lại ảnh QR'),
+                )
+              else
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: LinearProgressIndicator(),
+                ),
+              const SizedBox(height: 8),
+              const Text(
+                'Mở app ngân hàng và quét mã VietQR',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Color(0xFF6B6B6B)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Row(
+          children: [
+            Expanded(
+              child: _actionTile(
+                icon: Icons.download,
+                label: 'Tải ảnh QR',
                 onPressed: busy || png == null
                     ? null
                     : () => imageAction(share: false),
-                icon: const Icon(Icons.download),
-                label: const Text('Tải ảnh QR'),
               ),
-              Builder(
-                builder: (buttonContext) => OutlinedButton.icon(
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Builder(
+                builder: (buttonContext) => _actionTile(
+                  icon: Icons.ios_share,
+                  label: 'Chia sẻ ảnh QR',
                   onPressed: busy || png == null
                       ? null
                       : () {
@@ -241,34 +333,71 @@ class _PaymentQrCardState extends State<PaymentQrCard> {
                             origin: box.localToGlobal(Offset.zero) & box.size,
                           );
                         },
-                  icon: const Icon(Icons.ios_share),
-                  label: const Text('Chia sẻ ảnh QR'),
                 ),
               ),
-              OutlinedButton.icon(
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: _actionTile(
+                icon: Icons.copy,
+                label: 'Sao chép thông tin',
                 onPressed: () => copy(payment.copyText),
-                icon: const Icon(Icons.copy),
-                label: const Text('Sao chép thông tin'),
               ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.card,
+            border: Border.all(color: palette.line),
+          ),
+          child: Column(
+            children: [
+              detail('BIN ngân hàng', payment.bankBin, payment.bankBin),
+              detail(
+                'Số tài khoản',
+                payment.accountNumber,
+                payment.accountNumber,
+              ),
+              detail(
+                'Tên do Bên A cung cấp',
+                payment.accountName,
+                payment.accountName,
+              ),
+              detail(
+                'Số tiền',
+                DisplayFormatters.vnd(payment.amount),
+                payment.amount.toString(),
+              ),
+              detail('Nội dung chuyển khoản', payment.purpose, payment.purpose),
             ],
           ),
-          const SizedBox(height: 12),
+        ),
+        if (payment.legacyReference) ...[
+          const SizedBox(height: 8),
           const Text(
-            'Dùng một điện thoại: lưu/chia sẻ ảnh, rồi chọn ảnh QR trong app ngân hàng nếu được hỗ trợ. '
-            'Nếu không, sao chép thông tin và nhập tay. Đối chiếu tên người nhận do ngân hàng hiển thị, tài khoản, số tiền và nội dung trước khi xác nhận. '
-            'CivilTrust chưa xác minh chủ tài khoản và không tự kiểm tra tiền đã đến. Hạn mức tùy ngân hàng.',
+            'Hồ sơ cũ: giữ nội dung chuyển khoản đã dùng. Nội dung này có thể trùng với hồ sơ khác; kiểm tra cả tài khoản và số tiền.',
           ),
-          if (message.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Semantics(liveRegion: true, child: Text(message)),
-            ),
-          if (widget.footer != null) ...[
-            const SizedBox(height: 16),
-            widget.footer!,
-          ],
         ],
-      ),
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          'Dùng một điện thoại: lưu/chia sẻ ảnh, rồi chọn ảnh QR trong app ngân hàng nếu được hỗ trợ. '
+          'Nếu không, sao chép thông tin và nhập tay. Đối chiếu tên người nhận do ngân hàng hiển thị, tài khoản, số tiền và nội dung trước khi xác nhận. '
+          'CivilTrust chưa xác minh chủ tài khoản và không tự kiểm tra tiền đã đến. Hạn mức tùy ngân hàng.',
+          style: TextStyle(fontSize: 12, height: 1.45, color: palette.muted),
+        ),
+        if (message.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Semantics(liveRegion: true, child: Text(message)),
+          ),
+        if (widget.footer != null) ...[
+          const SizedBox(height: 16),
+          widget.footer!,
+        ],
+      ],
     );
   }
 }

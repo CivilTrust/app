@@ -519,94 +519,78 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
     final payment = pendingRecipient
         ? null
         : PaymentDetails.fromDraft(current.draft);
+    final overview = overviewOf(local, current);
+    final compact = compactTimeline(
+      timelineOf(current, finalized: local['finalized'] == true),
+    );
+    final synced = DateTime.tryParse(local['lastSyncedAt']?.toString() ?? '');
+    final palette = AppPalette.of(context);
+    final (eyebrow, eyebrowColor) = switch (overview.bucket) {
+      RecordBucket.action => ('ĐẾN LƯỢT BẠN', palette.alertText),
+      RecordBucket.done => ('ĐÃ XONG', palette.signalText),
+      _ => ('ĐANG CHỜ BÊN KIA', palette.muted),
+    };
     return Scaffold(
-      appBar: AppBar(title: const Text('Chi tiết hợp đồng')),
+      appBar: AppBar(
+        title: Text(current.draft.title),
+        actions: [
+          IconButton(
+            tooltip: 'Làm mới trạng thái',
+            onPressed: busy ? null : refresh,
+            icon: const Icon(Icons.refresh),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
       body: ListView(
-        padding: AppLayout.pagePadding,
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          FlowHeader(
-            title: current.draft.title,
-            subtitle:
-                '${role.label} · ${role.businessLabel(current.draft.templateId)} · ${local['isOwner'] == true ? 'Người tạo' : 'Người được mời'}',
-          ),
-          Builder(
-            builder: (context) {
-              final overview = overviewOf(local, current);
-              final tone = switch (overview.bucket) {
-                RecordBucket.action => AppTone.warning,
-                RecordBucket.done => AppTone.success,
-                _ => AppTone.info,
-              };
-              final synced = DateTime.tryParse(
-                local['lastSyncedAt']?.toString() ?? '',
-              );
-              return Container(
-                padding: AppLayout.compactPadding,
-                decoration: BoxDecoration(
-                  color: tone.bg(context),
-                  borderRadius: AppRadius.large,
-                  border: Border.all(color: tone.bd(context)),
+          if (overview.bucket == RecordBucket.done) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                width: 56,
+                height: 56,
+                decoration: const BoxDecoration(
+                  color: AppColors.signal,
+                  shape: BoxShape.circle,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        StatusChip(
-                          agreementCode(current.draft.id),
-                          tone: AppTone.info,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            DisplayFormatters.vnd(current.draft.amountVnd),
-                            textAlign: TextAlign.end,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      overview.bucket == RecordBucket.action
-                          ? 'Việc bạn cần làm'
-                          : 'Trạng thái',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: tone.foreground,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      overview.headline,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (overview.detail != null) Text(overview.detail!),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Cập nhật lúc: ${synced == null ? 'chưa đồng bộ' : DisplayFormatters.dateTime(synced)}. Bấm Làm mới để xem trạng thái mới nhất.',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.inkMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 12),
-          SectionCard(
-            title: 'Tiến trình',
-            icon: Icons.timeline,
-            child: ProgressTimeline(
-              entries: timelineOf(
-                current,
-                finalized: local['finalized'] == true,
+                child: const Icon(Icons.check, color: AppColors.ink, size: 30),
               ),
             ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+          Text(
+            eyebrow,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
+              color: eyebrowColor,
+            ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 6),
+          Text(
+            overview.headline,
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            [
+              ?overview.detail,
+              '${agreementCode(current.draft.id)} · ${DisplayFormatters.vnd(current.draft.amountVnd).replaceAll(' VNĐ', '₫')}',
+              '${role.label} · ${role.businessLabel(current.draft.templateId)} · ${local['isOwner'] == true ? 'Người tạo' : 'Người được mời'}',
+            ].join('\n'),
+            style: TextStyle(fontSize: 14, height: 1.45, color: palette.body),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Cập nhật lúc: ${synced == null ? 'chưa đồng bộ' : DisplayFormatters.dateTime(synced)}',
+            style: TextStyle(fontSize: 12, color: palette.muted),
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          StepDots(labels: compact.labels, current: compact.current),
+          const SizedBox(height: AppSpacing.xl),
           if (!payerProposal &&
               WorkflowRules.creator(current.draft) == PartyRole.partyB)
             const TrustNotice(
@@ -619,11 +603,6 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
             spacing: 8,
             runSpacing: 8,
             children: [
-              OutlinedButton.icon(
-                onPressed: busy ? null : refresh,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Làm mới trạng thái'),
-              ),
               if (local['version'] == 0)
                 FilledButton(
                   onPressed: busy

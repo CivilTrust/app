@@ -232,6 +232,10 @@ class _WorkspaceHistoryPageState extends State<WorkspaceHistoryPage> {
             decoration: InputDecoration(
               prefixIcon: Icon(Icons.search, color: palette.muted),
               hintText: 'Tìm theo mã CT-…, tên mẫu, tài sản',
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
               filled: true,
               fillColor: palette.fill,
               border: OutlineInputBorder(

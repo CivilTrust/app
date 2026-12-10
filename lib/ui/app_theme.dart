@@ -316,11 +316,10 @@ ThemeData _themeFromScheme({
   required Color navInactive,
 }) {
   const tight = -0.03; // Z1 tracking: −3% (looser than Zora for diacritics).
-  OutlineInputBorder border(Color color, [double width = 1]) =>
-      OutlineInputBorder(
-        borderRadius: AppRadius.large,
-        borderSide: BorderSide(color: color, width: width),
-      );
+  InputBorder border(Color color, [double width = 1]) => LabelAboveBorder(
+    borderRadius: AppRadius.large,
+    borderSide: BorderSide(color: color, width: width),
+  );
   final text = TextTheme(
     displaySmall: TextStyle(
       fontSize: 30,
@@ -397,11 +396,15 @@ ThemeData _themeFromScheme({
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: surface,
+      filled: false,
       isDense: false,
       floatingLabelBehavior: FloatingLabelBehavior.always,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      contentPadding: const EdgeInsets.fromLTRB(
+        14,
+        13 + LabelAboveBorder.band,
+        14,
+        13 + LabelAboveBorder.band,
+      ),
       border: border(borderColor),
       enabledBorder: border(borderColor),
       focusedBorder: border(ink, 1.5),
@@ -411,12 +414,14 @@ ThemeData _themeFromScheme({
       errorMaxLines: 3,
       labelStyle: TextStyle(
         color: ink,
-        fontSize: 13,
+        // Floating labels render at 75%; 17.33 × 0.75 ≈ 13 (Figma).
+        fontSize: 17.33,
         fontWeight: FontWeight.w600,
       ),
       floatingLabelStyle: TextStyle(
         color: ink,
-        fontSize: 13,
+        // Floating labels render at 75%; 17.33 × 0.75 ≈ 13 (Figma).
+        fontSize: 17.33,
         fontWeight: FontWeight.w600,
       ),
       hintStyle: TextStyle(color: inkMuted, fontSize: 15),
@@ -570,4 +575,68 @@ ThemeData _themeFromScheme({
     ),
     dividerTheme: DividerThemeData(color: divider, space: 1),
   );
+}
+
+
+/// Figma input: the label sits *above* a r12 box instead of in a notch.
+/// Keeps `labelText` (and Material's label semantics) but draws the outline
+/// [band] px lower, so the floating label reads as a caption over the field.
+class LabelAboveBorder extends OutlineInputBorder {
+  const LabelAboveBorder({
+    super.borderSide = const BorderSide(),
+    super.borderRadius = const BorderRadius.all(Radius.circular(12)),
+  }) : super(gapPadding: 0);
+
+  /// Height reserved above the box for the label. The same band is left
+  /// free below the box because Material centres the input text in the
+  /// whole decorator; trimming both ends keeps the text centred in the box.
+  static const double band = 18;
+
+  @override
+  LabelAboveBorder copyWith({
+    BorderSide? borderSide,
+    BorderRadius? borderRadius,
+    double? gapPadding,
+  }) => LabelAboveBorder(
+    borderSide: borderSide ?? this.borderSide,
+    borderRadius: borderRadius ?? this.borderRadius,
+  );
+
+  @override
+  LabelAboveBorder scale(double t) => LabelAboveBorder(
+    borderSide: borderSide.scale(t),
+    borderRadius: borderRadius * t,
+  );
+
+  Rect _box(Rect rect) => Rect.fromLTRB(
+    rect.left,
+    rect.top + band,
+    rect.right,
+    rect.bottom - band,
+  );
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      super.getInnerPath(_box(rect), textDirection: textDirection);
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      super.getOuterPath(_box(rect), textDirection: textDirection);
+
+  @override
+  void paint(
+    Canvas canvas,
+    Rect rect, {
+    double? gapStart,
+    double gapExtent = 0.0,
+    double gapPercentage = 0.0,
+    TextDirection? textDirection,
+  }) {
+    if (borderSide.style == BorderStyle.none) return;
+    final outer = borderRadius.toRRect(_box(rect));
+    canvas.drawRRect(
+      outer.deflate(borderSide.strokeInset),
+      borderSide.toPaint(),
+    );
+  }
 }

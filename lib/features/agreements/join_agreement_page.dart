@@ -297,17 +297,13 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
           ),
         ),
         const SizedBox(height: AppSpacing.xl),
-        Text(
-          'Link hoặc mã mời',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        const SizedBox(height: AppSpacing.sm),
         TextField(
           controller: inviteController,
           minLines: 1,
           maxLines: 4,
           style: const TextStyle(fontSize: 15),
           decoration: const InputDecoration(
+            labelText: 'Link hoặc mã mời',
             hintText: 'Dán link hoặc mã mời',
             helperText: 'Link chứa khóa mở hợp đồng, đừng gửi cho người lạ',
           ),

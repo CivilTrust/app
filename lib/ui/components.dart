@@ -314,3 +314,107 @@ Future<bool> confirmIrreversible(
         );
   return result == true;
 }
+
+/// Figma horizontal stepper: dots joined by a line, label under each dot.
+/// Done = signal dot, current = larger signal dot with tint ring.
+class StepDots extends StatelessWidget {
+  const StepDots({required this.labels, required this.current, super.key});
+
+  final List<String> labels;
+
+  /// Index of the current step; `labels.length` means everything is done.
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Semantics(
+      label: current >= labels.length
+          ? 'Tiến trình: đã xong'
+          : 'Tiến trình: ${labels[current]}',
+      excludeSemantics: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < labels.length; i++)
+            Expanded(
+              child: Column(
+                children: [
+                  SizedBox(
+                    height: 18,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            height: 2,
+                            color: i == 0
+                                ? Colors.transparent
+                                : i <= current
+                                ? AppColors.signal
+                                : palette.line,
+                          ),
+                        ),
+                        Container(
+                          width: i == current ? 18 : 10,
+                          height: i == current ? 18 : 10,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: i <= current ? AppColors.signal : palette.line,
+                            border: i == current
+                                ? Border.all(color: palette.signalTint, width: 3)
+                                : null,
+                          ),
+                        ),
+                        Expanded(
+                          child: Container(
+                            height: 2,
+                            color: i == labels.length - 1
+                                ? Colors.transparent
+                                : i < current
+                                ? AppColors.signal
+                                : palette.line,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    labels[i],
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: i == current
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: i == current ? palette.ink : palette.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Compresses the 7-entry contract timeline into the Figma 5-step bar.
+({List<String> labels, int current}) compactTimeline(
+  List<TimelineEntry> entries,
+) {
+  String short(String label) => label.replaceFirst('Bên ', '');
+  final labels = [
+    'Soạn',
+    entries.length > 2 ? short(entries[2].label) : 'A ký',
+    entries.length > 3 ? short(entries[3].label) : 'B ký',
+    'Trả tiền',
+    'Xong',
+  ];
+  bool done(int i) => i < entries.length && entries[i].done;
+  final steps = [done(1), done(2), done(3), done(5), done(6)];
+  final current = steps.indexWhere((d) => !d);
+  return (labels: labels, current: current == -1 ? labels.length : current);
+}

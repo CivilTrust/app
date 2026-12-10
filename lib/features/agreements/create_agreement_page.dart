@@ -1069,116 +1069,208 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     }
   }
 
-  Widget _reviewStep() => Column(
-    children: [
-      SectionCard(
-        title: 'Bản xem trước nội dung',
-        icon: Icons.description_outlined,
-        child: Container(
-          width: double.infinity,
-          constraints: const BoxConstraints(maxHeight: 480),
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Theme.of(context).brightness == Brightness.dark
-                ? AppDarkColors.paper
-                : AppColors.fill,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? AppDarkColors.border
-                  : AppColors.line,
-            ),
-          ),
-          child: SingleChildScrollView(
-            child: SelectableText(
-              reviewDraft!.terms,
-              style: const TextStyle(height: 1.55),
-            ),
-          ),
-        ),
-      ),
-      const SizedBox(height: 12),
-      SectionCard(
-        title: 'Thông tin chuyển khoản sẽ được khóa',
-        icon: Icons.account_balance,
-        child: SelectableText(
-          creatorRole == PartyRole.partyB && widget.onPrepared != null
-              ? 'A sẽ tự cung cấp danh tính và tài khoản nhận tiền sau khi được mời. A ký trước; bạn kiểm tra bản cuối rồi ký.'
-              : PaymentDetails.fromDraft(reviewDraft!).copyText,
-        ),
-      ),
-      const SizedBox(height: 12),
-      const TrustNotice(
-        title: 'Phạm vi chữ ký',
-        message:
-            'Chữ ký demo v2 ràng buộc nội dung, vai trò và danh tính mô phỏng; không xác thực CCCD thật. Xác nhận nhận tiền và PDF cuối '
-            'được tạo sau đó, được ghi thành bằng chứng riêng trong hồ sơ.',
-      ),
-      if (widget.onPrepared != null)
-        const TrustNotice(
-          title: 'Đây là đề xuất, chưa ký',
-          message: 'Sau khi tạo, A kiểm tra và có thể sửa thông tin tài khoản nhận trước khi khóa. Người tạo và đối tác đều phải xem lại bản đã khóa và đọc danh tính mới khi ký. B luôn chuyển cho A.',
-        ),
-      const SizedBox(height: 8),
-      CheckboxListTile(
-        value: confirmedReview,
-        onChanged: (value) => setState(() => confirmedReview = value ?? false),
-        title: Text(
-          widget.onPrepared == null
-              ? 'Tôi đã đọc, thông tin đúng và đồng ý khóa nội dung này.'
-              : 'Tôi đã đọc và đồng ý gửi bản đề xuất; chữ ký là bước riêng sau khi A duyệt.',
-        ),
-        subtitle: Text(
-          widget.onPrepared == null
-              ? 'Sau bước này, mọi sửa đổi phải tạo hợp đồng mới.'
-              : 'Thông tin nhận tiền có thể được A sửa trước khi khóa; cả hai bên sẽ xem lại bản khóa trước khi ký.',
-        ),
-        controlAffinity: ListTileControlAffinity.leading,
-      ),
-      Row(
+  void _openFullTerms() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    useSafeArea: true,
+    builder: (sheet) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.9,
+      builder: (sheet, controller) => ListView(
+        controller: controller,
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
         children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: () => setState(() => stage = 2),
-              child: const Text('Chỉnh sửa'),
-            ),
+          Text(
+            'Toàn văn hợp đồng',
+            style: Theme.of(sheet).textTheme.headlineSmall,
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            flex: 2,
-            child: FilledButton.icon(
-              onPressed: busy || !confirmedReview
-                  ? null
-                  : confirmAndCreateSession,
-              icon: const Icon(Icons.lock),
-              label: Text(
-                widget.onPrepared == null
-                    ? 'Khóa và ký với danh tính A'
-                    : 'Tạo đề xuất và lưu hồ sơ',
-              ),
-            ),
+          const SizedBox(height: AppSpacing.md),
+          SelectableText(
+            reviewDraft!.terms,
+            style: const TextStyle(fontSize: 14, height: 1.6),
           ),
         ],
       ),
-      TextButton(
-        onPressed: busy
-            ? null
-            : () => setState(() {
-                identityA = null;
-                reviewDraft = null;
-                confirmedReview = false;
-                identityConsent = false;
-                ceremonyId = createIdentityNonce();
-                stage = 1;
-              }),
-        child: Text(
-          identityService.isManual
-              ? 'Sửa thông tin cá nhân'
-              : 'Đọc lại danh tính / làm mới challenge',
-        ),
-      ),
-    ],
+    ),
   );
+
+  Widget _reviewStep() {
+    final palette = AppPalette.of(context);
+    final draft = reviewDraft!;
+    Widget row(String label, Widget value) => Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: palette.divider)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 4,
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 13, color: palette.muted),
+            ),
+          ),
+          Expanded(flex: 6, child: value),
+        ],
+      ),
+    );
+    TextStyle strong([double size = 14]) => TextStyle(
+      fontSize: size,
+      fontWeight: FontWeight.w700,
+      color: palette.ink,
+    );
+    final proposal = widget.onPrepared != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.card,
+            border: Border.all(color: palette.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              row(
+                'Mẫu hợp đồng',
+                Text(
+                  draft.title,
+                  textAlign: TextAlign.end,
+                  style: strong(),
+                ),
+              ),
+              row(
+                'Vai trò của bạn',
+                Text(
+                  '${creatorRole.label} · ${creatorRole.businessLabel(draft.templateId)}',
+                  textAlign: TextAlign.end,
+                  style: strong(),
+                ),
+              ),
+              row(
+                'Số tiền',
+                Text(
+                  DisplayFormatters.vnd(draft.amountVnd).replaceAll(' VNĐ', '₫'),
+                  textAlign: TextAlign.end,
+                  style: strong(15).copyWith(fontFamily: AppFonts.mono),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Thông tin chuyển khoản sẽ được khóa',
+                style: TextStyle(fontSize: 13, color: palette.muted),
+              ),
+              const SizedBox(height: 4),
+              SelectableText(
+                creatorRole == PartyRole.partyB && proposal
+                    ? 'A sẽ tự cung cấp danh tính và tài khoản nhận tiền sau khi được mời. A ký trước; bạn kiểm tra bản cuối rồi ký.'
+                    : PaymentDetails.fromDraft(draft).copyText,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: palette.body,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        InkWell(
+          borderRadius: AppRadius.large,
+          onTap: _openFullTerms,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: palette.fill,
+                    borderRadius: AppRadius.medium,
+                  ),
+                  child: Icon(Icons.description_outlined, color: palette.ink),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Đọc toàn văn hợp đồng', style: strong(15)),
+                      Text(
+                        '${draft.terms.split('\n').where((l) => l.trim().isNotEmpty).length} đoạn · đọc trước khi khóa',
+                        style: TextStyle(fontSize: 13, color: palette.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: palette.muted),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        CheckboxListTile(
+          value: confirmedReview,
+          onChanged: (value) =>
+              setState(() => confirmedReview = value ?? false),
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            proposal
+                ? 'Tôi đã đọc và đồng ý gửi bản đề xuất; chữ ký là bước riêng sau khi A duyệt.'
+                : 'Tôi đã đọc, thông tin đúng và đồng ý khóa nội dung này.',
+            style: const TextStyle(fontSize: 14),
+          ),
+          controlAffinity: ListTileControlAffinity.leading,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        TrustNotice(
+          title: proposal
+              ? 'Đây là đề xuất, chưa ký'
+              : 'Sau bước này, mọi sửa đổi phải tạo hợp đồng mới.',
+          message: proposal
+              ? 'A kiểm tra và có thể sửa tài khoản nhận trước khi khóa. Hai bên xem lại bản đã khóa và đọc danh tính khi ký. B luôn chuyển cho A.'
+              : 'Chữ ký demo ràng buộc nội dung, vai trò và danh tính mô phỏng; không xác thực CCCD thật.',
+        ),
+        const SizedBox(height: AppSpacing.xl),
+        FilledButton(
+          onPressed: busy || !confirmedReview ? null : confirmAndCreateSession,
+          child: Text(proposal ? 'Tạo đề xuất và lưu hồ sơ' : 'Khóa và ký'),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            TextButton(
+              onPressed: () => setState(() => stage = 2),
+              child: const Text('Chỉnh sửa'),
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () => setState(() {
+                      identityA = null;
+                      reviewDraft = null;
+                      confirmedReview = false;
+                      identityConsent = false;
+                      ceremonyId = createIdentityNonce();
+                      stage = 1;
+                    }),
+              child: Text(
+                identityService.isManual
+                    ? 'Sửa thông tin cá nhân'
+                    : 'Đọc lại danh tính',
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 
   Widget _shareStep() {
     final draft = session!.draft;
