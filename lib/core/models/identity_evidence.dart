@@ -117,7 +117,7 @@ class IdentityEvidence {
       (assurance == IdentityAssurance.chipAuthenticated ||
           assurance == IdentityAssurance.dataAuthenticated) &&
       proof != null &&
-      proof!['dg1'] is String &&
+      (proof!['dg1'] is String || proof!['dg1Hash'] is String) &&
       proof!['sod'] is String;
 
   /// Identities the device signer may bind: mock, self-declared, or real

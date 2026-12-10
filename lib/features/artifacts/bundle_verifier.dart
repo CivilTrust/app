@@ -390,18 +390,25 @@ VerificationResult verifyPartyDocumentId({
     );
   }
 
-  final storedDocNum = (evidence.attributes['documentNumber'] ?? '')
-      .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
-      .toUpperCase();
-  if (storedDocNum.isEmpty) {
+  final salt = evidence.attributes['commitmentSalt']?.toString() ?? '';
+  final storedIdCommitment =
+      evidence.attributes['documentIdCommitment']?.toString() ?? '';
+  final rawStoredDocNum = (evidence.attributes['documentNumber'] ?? '').toString();
+  final storedDocNum = rawStoredDocNum.contains('*')
+      ? ''
+      : rawStoredDocNum.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+  final hasCommitmentCheck = salt.isNotEmpty && storedIdCommitment.isNotEmpty;
+
+  if (!hasCommitmentCheck && storedDocNum.isEmpty) {
     return VerificationResult(
       'Đối chiếu $partyLabel',
-      'Hồ sơ không lưu số giấy tờ đầy đủ của $partyLabel (chỉ có số che: ${evidence.documentNumberMasked}).',
+      'Hồ sơ không lưu số giấy tờ đầy đủ hoặc mã cam kết của $partyLabel (chỉ có số che: ${evidence.documentNumberMasked}).',
       VerificationLevel.unavailable,
     );
   }
 
-  if (evidence.source == IdentityEvidence.selfDeclaredSource) {
+  if (evidence.source == IdentityEvidence.selfDeclaredSource &&
+      !hasCommitmentCheck) {
     final recomputed = selfDeclaredCommitment(evidence.attributes);
     if (recomputed == null || recomputed != evidence.identityCommitment) {
       return VerificationResult(
@@ -434,7 +441,10 @@ VerificationResult verifyPartyDocumentId({
         .toUpperCase();
   }
 
-  if (inputNumber != storedDocNum) {
+  final matched = hasCommitmentCheck
+      ? documentIdCommitmentFor(salt, inputNumber) == storedIdCommitment
+      : inputNumber == storedDocNum;
+  if (!matched) {
     return VerificationResult(
       'Đối chiếu $partyLabel',
       'Số giấy tờ "$inputNumber" KHÔNG khớp với $partyLabel trong hồ sơ (${evidence.displayName} · ${evidence.documentNumberMasked}).',
@@ -552,25 +562,43 @@ VerificationResult _verifySinglePartyChip(
 
   try {
     final proof = evidence.proof!;
-    final dg1Bytes = base64Decode(proof['dg1'] as String);
     final sodBytes = base64Decode(proof['sod'] as String);
-    final mrz = DocumentReaderParser.extractMrzFromDg1(dg1Bytes);
-    final parsed = DocumentReaderParser.parseMrz(mrz);
+    final dg1B64 = proof['dg1'] as String?;
+    final dg1HashB64 = proof['dg1Hash'] as String?;
 
-    final storedNum = (evidence.attributes['documentNumber'] ?? '').toUpperCase();
-    if (storedNum.isNotEmpty && parsed.documentNumber != storedNum) {
+    late final PassiveAuthResult pa;
+    if (dg1B64 != null) {
+      final dg1Bytes = base64Decode(dg1B64);
+      final mrz = DocumentReaderParser.extractMrzFromDg1(dg1Bytes);
+      final parsed = DocumentReaderParser.parseMrz(mrz);
+      final rawStored = (evidence.attributes['documentNumber'] ?? '').toString();
+      if (rawStored.isNotEmpty &&
+          !rawStored.contains('*') &&
+          parsed.documentNumber != rawStored.toUpperCase()) {
+        return VerificationResult(
+          label,
+          'EF.DG1 không khớp số giấy tờ trong hồ sơ.',
+          VerificationLevel.invalid,
+        );
+      }
+      pa = Icao9303SodVerifier.verify(
+        sodBytes: sodBytes,
+        dg1Bytes: dg1Bytes,
+        trustStore: trustStore,
+      );
+    } else if (dg1HashB64 != null) {
+      pa = Icao9303SodVerifier.verify(
+        sodBytes: sodBytes,
+        dg1DigestBytes: base64Decode(dg1HashB64),
+        trustStore: trustStore,
+      );
+    } else {
       return VerificationResult(
         label,
-        'EF.DG1 không khớp số giấy tờ trong hồ sơ.',
+        'Thiếu EF.DG1 hoặc mã băm EF.DG1 trong bằng chứng chip.',
         VerificationLevel.invalid,
       );
     }
-
-    final pa = Icao9303SodVerifier.verify(
-      sodBytes: sodBytes,
-      dg1Bytes: dg1Bytes,
-      trustStore: trustStore,
-    );
     if (!pa.dg1HashValid || !pa.sodSignatureValid) {
       return VerificationResult(
         label,

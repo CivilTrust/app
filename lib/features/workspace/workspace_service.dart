@@ -430,6 +430,7 @@ class WorkspaceService {
             WorkflowAction.requestChanges,
             WorkflowAction.decline,
             WorkflowAction.reportIssue,
+            WorkflowAction.escalateUnconfirmed,
             WorkflowAction.requestCancel,
             WorkflowAction.acceptCancel,
             WorkflowAction.rejectCancel,

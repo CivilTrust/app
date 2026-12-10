@@ -9,6 +9,7 @@ enum AgreementState {
   partyASigned,
   partyBSigned,
   paymentPending,
+  paymentDisputed,
   paymentConfirmed,
   finalized,
   committedPendingAnchor,

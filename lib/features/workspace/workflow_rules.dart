@@ -5,6 +5,7 @@ enum WorkflowAction {
   approve,
   sign,
   reportTransfer,
+  escalateUnconfirmed,
   confirmReceived,
   requestChanges,
   decline,
@@ -87,8 +88,14 @@ class WorkflowRules {
                     hasPendingIssue))) {
           return AgreementState.paymentPending;
         }
-      case WorkflowAction.confirmReceived:
+      case WorkflowAction.escalateUnconfirmed:
         if (state == AgreementState.paymentPending &&
+            actor == PartyRole.partyB) {
+          return AgreementState.paymentDisputed;
+        }
+      case WorkflowAction.confirmReceived:
+        if ((state == AgreementState.paymentPending ||
+                state == AgreementState.paymentDisputed) &&
             actor == PartyRole.partyA) {
           return AgreementState.paymentConfirmed;
         }
@@ -150,6 +157,8 @@ class WorkflowRules {
       session.response?['action'] == 'reportIssue'
           ? 'A báo chưa thấy tiền/có sai lệch — B có thể gửi lại thông tin chuyển khoản'
           : 'B đã báo chuyển — chờ A xác nhận',
+    AgreementState.paymentDisputed =>
+      'B đã chuyển nhưng A chưa xác nhận (đã khóa bằng chứng đối soát)',
     AgreementState.paymentConfirmed => 'A tự xác nhận nhận tiền',
     AgreementState.changesRequested =>
       'A đề nghị chỉnh sửa — cần đề xuất thay thế',

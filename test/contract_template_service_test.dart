@@ -59,7 +59,8 @@ void main() {
       },
     );
 
-    expect(review, contains('001099000001'));
+    expect(review, contains('001******001'));
+    expect(review, isNot(contains('001099000001')));
     expect(review, contains('1.000.000 VNĐ'));
     expect(review, contains('10/11/2026'));
     expect(review, contains('BÊN A (BÊN VAY)'));

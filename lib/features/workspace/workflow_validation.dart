@@ -103,6 +103,7 @@ Future<void> validateWorkflow(
       WorkflowAction.requestChanges,
       WorkflowAction.decline,
       WorkflowAction.reportIssue,
+      WorkflowAction.escalateUnconfirmed,
       WorkflowAction.requestCancel,
       WorkflowAction.acceptCancel,
       WorkflowAction.rejectCancel,
@@ -125,6 +126,7 @@ Future<void> validateWorkflow(
               WorkflowAction.requestChanges,
               WorkflowAction.decline,
               WorkflowAction.reportIssue,
+              WorkflowAction.escalateUnconfirmed,
               WorkflowAction.requestCancel,
             }.contains(action) &&
             note.trim().isEmpty) {
@@ -135,6 +137,7 @@ Future<void> validateWorkflow(
         WorkflowAction.requestChanges,
         WorkflowAction.decline,
         WorkflowAction.reportIssue,
+        WorkflowAction.escalateUnconfirmed,
         WorkflowAction.requestCancel,
       }.contains(action)) {
         throw const FormatException('Thiếu phản hồi của các bên.');

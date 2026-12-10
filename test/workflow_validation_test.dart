@@ -147,4 +147,37 @@ void main() {
       );
     },
   );
+
+  test(
+    'B can escalate unconfirmed transfer to paymentDisputed and A cannot cancel',
+    () {
+      expect(
+        WorkflowRules.next(
+          AgreementState.paymentPending,
+          PartyRole.partyB,
+          PartyRole.partyA,
+          WorkflowAction.escalateUnconfirmed,
+        ),
+        AgreementState.paymentDisputed,
+      );
+      expect(
+        () => WorkflowRules.next(
+          AgreementState.paymentDisputed,
+          PartyRole.partyA,
+          PartyRole.partyA,
+          WorkflowAction.requestCancel,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        WorkflowRules.next(
+          AgreementState.paymentDisputed,
+          PartyRole.partyA,
+          PartyRole.partyA,
+          WorkflowAction.confirmReceived,
+        ),
+        AgreementState.paymentConfirmed,
+      );
+    },
+  );
 }

@@ -141,11 +141,49 @@ class IdentityProfile {
 
   String get commitment => selfDeclaredCommitment(toJson())!;
 
-  String get maskedNumber => documentNumber.length < 4
-      ? '****'
-      : '${'*' * (documentNumber.length - 4)}${documentNumber.substring(documentNumber.length - 4)}';
+  String get documentIdCommitment =>
+      documentIdCommitmentFor(salt, documentNumber);
+
+  String get maskedNumber => maskDocumentNumber(documentNumber);
+
+  /// Privacy-preserving attribute map shared with counterparty, PDF, and
+  /// `.ctbundle`: censors the middle digits of `documentNumber` and includes
+  /// `documentIdCommitment` so verifiers can still match the real ID later.
+  Map<String, String> toRedactedJson() => {
+    ...toJson(),
+    'documentNumber': maskedNumber,
+    'documentIdCommitment': documentIdCommitment,
+  };
+
+  /// Censors the middle characters of an ID/Passport number while keeping the
+  /// prefix and suffix (e.g. `001095000001` -> `001******001`).
+  static String maskDocumentNumber(String value) {
+    final cleaned = value.trim();
+    if (cleaned.length < 5) return '****';
+    if (cleaned.length <= 6) {
+      return '${cleaned.substring(0, 2)}'
+          '${'*' * (cleaned.length - 4)}'
+          '${cleaned.substring(cleaned.length - 2)}';
+    }
+    return '${cleaned.substring(0, 3)}'
+        '${'*' * (cleaned.length - 6)}'
+        '${cleaned.substring(cleaned.length - 3)}';
+  }
 
   String get documentLabel => documentTypes[documentType] ?? 'Giấy tờ tùy thân';
+}
+
+/// Salted commitment over only the normalized document number, allowing
+/// `verifyPartyDocumentId` to prove an ID matches without storing it plaintext.
+String documentIdCommitmentFor(String salt, String documentNumber) {
+  final normalized = documentNumber
+      .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
+      .toUpperCase();
+  return const HashService().canonicalObjectHash({
+    'domain': 'civiltrust-doc-id/v1',
+    'documentNumber': normalized,
+    'salt': salt,
+  });
 }
 
 /// Recomputes the salted commitment from evidence attributes, or null when
