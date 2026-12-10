@@ -155,7 +155,7 @@ class WorkspaceArtifacts {
   };
 
   /// Builds and saves an evidence bundle for an unconfirmed or disputed
-  /// transfer (`paymentPending` / `paymentDisputed`) and submits its PDF hash
+  /// transfer (`awaitingReceipt` / `paymentDisputed`) and submits its PDF hash
   /// to the Notary Merkle tree when enabled, so Party B has an anchored
   /// timestamp + SCT even if Party A never confirms receipt.
   Future<ArtifactBundle> saveDisputeEvidence(String id) async {
@@ -167,7 +167,7 @@ class WorkspaceArtifacts {
     if (current.partyA == null || current.partyB == null) {
       throw StateError('Chưa đủ hai chữ ký.');
     }
-    if (current.state != AgreementState.paymentPending &&
+    if (current.state != AgreementState.awaitingReceipt &&
         current.state != AgreementState.paymentDisputed) {
       throw StateError('Chỉ dùng khi đang chờ A xác nhận hoặc đang đối soát.');
     }

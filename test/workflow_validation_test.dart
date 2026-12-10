@@ -154,7 +154,7 @@ void main() {
     () {
       expect(
         WorkflowRules.next(
-          AgreementState.paymentPending,
+          AgreementState.awaitingReceipt,
           PartyRole.partyB,
           PartyRole.partyA,
           WorkflowAction.escalateUnconfirmed,

@@ -48,13 +48,13 @@ void main() {
     );
     expect(
       WorkflowRules.next(
-        AgreementState.paymentPending,
+        AgreementState.awaitingReceipt,
         PartyRole.partyA,
         PartyRole.partyB,
         WorkflowAction.reportIssue,
         payerProposal: true,
       ),
-      AgreementState.paymentPending,
+      AgreementState.awaitingReceipt,
     );
   });
   test(

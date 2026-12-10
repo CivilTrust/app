@@ -151,7 +151,7 @@ RecordOverview overviewOf(Map<String, dynamic> record, SigningSession session) {
       bucket: RecordBucket.action,
       headline: _actionText(mine, payer),
       detail:
-          session.state == AgreementState.paymentPending &&
+          session.state == AgreementState.awaitingReceipt &&
               session.response?['action'] == 'reportIssue'
           ? 'Bạn đã báo chưa thấy tiền; kiểm tra lại ngân hàng.'
           : null,
@@ -216,7 +216,7 @@ List<TimelineEntry> timelineOf(
     AgreementState.contentFrozen => 2,
     AgreementState.partyASigned || AgreementState.partyBSigned => 3,
     AgreementState.bothSigned => 4,
-    AgreementState.paymentPending || AgreementState.paymentDisputed => 5,
+    AgreementState.awaitingReceipt || AgreementState.paymentDisputed => 5,
     AgreementState.paymentConfirmed => finalized ? 7 : 6,
     AgreementState.cancelRequested =>
       session.partyA != null && session.partyB != null

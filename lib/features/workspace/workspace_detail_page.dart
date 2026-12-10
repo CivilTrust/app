@@ -1118,7 +1118,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
           if (current.partyA != null &&
               current.partyB != null &&
               (payerProposal ||
-                  current.state == AgreementState.paymentPending ||
+                  current.state == AgreementState.awaitingReceipt ||
                   current.state == AgreementState.paymentDisputed))
             OutlinedButton(
               onPressed: busy
@@ -1128,7 +1128,8 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                           role == PartyRole.partyA &&
                           local['finalized'] != true) {
                         await artifacts.finalize(widget.localId);
-                      } else if (current.state == AgreementState.paymentPending ||
+                      } else if (current.state ==
+                              AgreementState.awaitingReceipt ||
                           current.state == AgreementState.paymentDisputed) {
                         await artifacts.saveDisputeEvidence(widget.localId);
                       } else {

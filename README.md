@@ -18,7 +18,7 @@ The app opens on a unified **Trang chủ** tab that merges quick actions and con
 
 - **Full Privacy Mode**: CCCD/Passport numbers are censored in the middle (`001******001` / `C12***67`) in the app UI, PDF, and shared sessions. Raw `EF.DG1` is omitted from shared sessions/bundles (`dg1Hash` + `EF.SOD` + `DG15` Active Auth are preserved for offline chip verification), and a salted `documentIdCommitment` enables `BundleVerifier.verifyPartyDocumentId` without exposing plaintext IDs.
 - **Same-Card Self-Contract Guard**: An agreement-scoped `ceremonyPartyCardTag` (`keccak256(ceremonyId + normalizedDocumentNumber)`) prevents Party A and Party B from signing the same agreement with the same CCCD/Passport while remaining unlinkable across agreements.
-- **Unconfirmed Transfer Dispute (`paymentDisputed`)**: If Party B has reported a transfer (`paymentPending`) and Party A does not confirm or becomes unreachable, Party B can escalate (`escalateUnconfirmed`) with a transfer reference/note to lock `paymentDisputed` and immediately export the signed PDF + `.ctbundle` evidence bundle (while still allowing Party A to confirm later if they return).
+- **Unconfirmed Transfer Dispute (`paymentDisputed`)**: If Party B has reported a transfer (`awaitingReceipt`) and Party A does not confirm or becomes unreachable, Party B can escalate (`escalateUnconfirmed`) with a transfer reference/note to lock `paymentDisputed` and immediately export the signed PDF + `.ctbundle` evidence bundle (while still allowing Party A to confirm later if they return).
 
 ## What works
 

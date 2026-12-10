@@ -226,7 +226,7 @@ void main() {
       WorkflowAction.reportIssue,
       response: {'action': 'reportIssue', 'by': 'partyA', 'note': 'Sai mã giao dịch'},
     );
-    expect(session.state, AgreementState.paymentPending);
+    expect(session.state, AgreementState.awaitingReceipt);
 
     // B resubmits with corrected reference
     session = await WorkflowEngine.apply(

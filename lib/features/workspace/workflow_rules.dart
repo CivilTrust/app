@@ -104,17 +104,17 @@ class WorkflowRules {
         if (actor == PartyRole.partyB &&
             (state == AgreementState.bothSigned ||
                 (payerProposal &&
-                    state == AgreementState.paymentPending &&
+                    state == AgreementState.awaitingReceipt &&
                     hasPendingIssue))) {
-          return AgreementState.paymentPending;
+          return AgreementState.awaitingReceipt;
         }
       case WorkflowAction.escalateUnconfirmed:
-        if (state == AgreementState.paymentPending &&
+        if (state == AgreementState.awaitingReceipt &&
             actor == PartyRole.partyB) {
           return AgreementState.paymentDisputed;
         }
       case WorkflowAction.confirmReceived:
-        if ((state == AgreementState.paymentPending ||
+        if ((state == AgreementState.awaitingReceipt ||
                 state == AgreementState.paymentDisputed) &&
             actor == PartyRole.partyA) {
           return AgreementState.paymentConfirmed;
@@ -130,7 +130,7 @@ class WorkflowRules {
         }
       case WorkflowAction.reportIssue:
         if (payerProposal &&
-            state == AgreementState.paymentPending &&
+            state == AgreementState.awaitingReceipt &&
             !hasPendingIssue &&
             actor == PartyRole.partyA) {
           return state;
@@ -173,7 +173,7 @@ class WorkflowRules {
           ? 'B đã ký — chờ A ký'
           : 'Đã đủ chữ ký',
     AgreementState.bothSigned => 'Đủ hai chữ ký — chờ B báo chuyển',
-    AgreementState.paymentPending =>
+    AgreementState.awaitingReceipt =>
       session.response?['action'] == 'reportIssue'
           ? 'A báo chưa thấy tiền/có sai lệch — B có thể gửi lại thông tin chuyển khoản'
           : 'B đã báo chuyển — chờ A xác nhận',

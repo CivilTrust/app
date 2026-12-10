@@ -8,7 +8,7 @@ enum AgreementState {
   contentFrozen,
   partyASigned,
   partyBSigned,
-  paymentPending,
+  awaitingReceipt,
   paymentDisputed,
   paymentConfirmed,
   finalized,
@@ -153,7 +153,9 @@ class SigningSession {
     draft: AgreementDraft.fromJson(
       Map<String, dynamic>.from(json['draft'] as Map),
     ),
-    state: AgreementState.values.byName(json['state'] as String),
+    state: json['state'] == 'paymentPending'
+        ? AgreementState.awaitingReceipt
+        : AgreementState.values.byName(json['state'] as String),
     frozenDigest: json['frozenDigest'] as String?,
     partyA: json['partyA'] == null
         ? null
