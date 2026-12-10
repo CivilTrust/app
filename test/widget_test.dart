@@ -3,12 +3,7 @@ import 'dart:ui';
 import 'package:civiltrust_app/app/civiltrust_app.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart'
-    show
-        BackButton,
-        ListView,
-        NavigationBar,
-        NavigationRail,
-        Scrollable;
+    show BackButton, ListView, NavigationBar, NavigationRail;
 
 void main() {
   testWidgets('opens on the harmonized home page and supports back navigation', (

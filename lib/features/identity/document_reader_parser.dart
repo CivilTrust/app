@@ -326,6 +326,37 @@ class DocumentReaderParser {
     );
   }
 
+  /// Builds an ICAO 9303 BAC key string (`docNum9 + cd + dobYYMMDD + cd + expYYMMDD + cd`)
+  /// from document number (12-digit CCCD uses its last 9 digits; passports pad `<`),
+  /// birth date, and expiry date.
+  static String buildBacKey({
+    required String documentNumber,
+    required DateTime birthDate,
+    required DateTime expiryDate,
+  }) {
+    final cleaned = documentNumber.trim().toUpperCase().replaceAll(
+      RegExp(r'[^A-Z0-9]'),
+      '',
+    );
+    if (cleaned.isEmpty) {
+      throw const FormatException('Số giấy tờ không hợp lệ.');
+    }
+    final docNum9 = RegExp(r'^\d{12}$').hasMatch(cleaned)
+        ? cleaned.substring(3, 12)
+        : cleaned.length > 9
+        ? cleaned.substring(0, 9)
+        : cleaned.padRight(9, '<');
+    String yymmdd(DateTime d) =>
+        '${(d.year % 100).toString().padLeft(2, '0')}'
+        '${d.month.toString().padLeft(2, '0')}'
+        '${d.day.toString().padLeft(2, '0')}';
+    final dob = yymmdd(birthDate);
+    final exp = yymmdd(expiryDate);
+    return '$docNum9${_checkDigit(docNum9)}'
+        '$dob${_checkDigit(dob)}'
+        '$exp${_checkDigit(exp)}';
+  }
+
   /// Parses a JSON chip-read payload containing `dg1` (base64 EF.DG1) and/or
   /// `mrz`, plus optional `sod` (base64 EF.SOD) for offline Passive
   /// Authentication against [trustStore].

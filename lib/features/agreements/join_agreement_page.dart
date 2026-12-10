@@ -22,7 +22,6 @@ import '../sessions/invite_url.dart';
 import '../signing/mock_party_signer.dart';
 import '../signing/session_validator.dart';
 import '../signing/signing_context.dart';
-import '../legal/legal_pages.dart';
 import '../identity/identity_verify_card.dart';
 import '../../core/models/identity_profile.dart';
 
@@ -360,6 +359,7 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
         IdentityVerifyCard(
           title:
               'Xác minh Bên B · ${PartyRole.partyB.businessLabel(session!.draft.templateId)}',
+          identityService: identityService,
           isMock: identityService.isMock,
           consent: identityConsent,
           onConsentChanged: (value) => setState(() => identityConsent = value),

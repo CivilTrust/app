@@ -727,6 +727,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
       IdentityVerifyCard(
         title:
             'Xác minh ${creatorRole.label} · ${creatorRole.businessLabel(selectedTemplate!.id)}',
+        identityService: identityService,
         isMock: identityService.isMock,
         consent: identityConsent,
         onConsentChanged: (value) => setState(() => identityConsent = value),

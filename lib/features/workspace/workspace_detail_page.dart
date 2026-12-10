@@ -706,6 +706,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                   if (payerProposal) ...[
                     IdentityVerifyCard(
                       title: 'Xác minh danh tính Bên A',
+                      identityService: identity,
                       isMock: identity.isMock,
                       consent: consent,
                       onConsentChanged: (v) => setState(() => consent = v),

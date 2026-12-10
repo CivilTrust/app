@@ -50,6 +50,21 @@ void main() {
     await tester.tap(find.text('Hợp đồng đặt cọc'));
     await tester.pumpAndSettle();
     expect(find.text('Quét CCCD mock của Bên A'), findsNothing);
+    await tester.ensureVisible(
+      find.widgetWithText(TextFormField, 'Số CCCD (12 số) / Hộ chiếu'),
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Số CCCD (12 số) / Hộ chiếu'),
+      '001095000001',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Ngày sinh'),
+      '15/08/1995',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Ngày hết hạn'),
+      '15/08/2035',
+    );
     await tester.ensureVisible(find.byType(CheckboxListTile).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byType(CheckboxListTile).first);

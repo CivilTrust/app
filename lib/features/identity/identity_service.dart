@@ -90,6 +90,14 @@ class IdentityService {
 
   bool get isMock => mode == IdentityMode.mock;
   bool get isManual => mode == IdentityMode.manual;
+
+  /// Configures the ICAO 9303 BAC unlock key on native Android NFC readers.
+  void setBacKey(String bacKey) {
+    final activeReader = reader;
+    if (activeReader is AndroidNfcIdentityReader) {
+      activeReader.mrzBacKey = bacKey.trim();
+    }
+  }
   String get notice => isManual
       ? 'Bạn tự nhập thông tin theo giấy tờ tùy thân. Ứng dụng không đọc chip và không xác minh với cơ quan cấp; thông tin được ghi là "tự khai".'
       : isMock
