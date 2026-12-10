@@ -20,8 +20,12 @@ class RecordOverview {
     required this.bucket,
     required this.headline,
     this.detail,
+    this.disputed = false,
   });
   final RecordBucket bucket;
+
+  /// B reported a transfer that A has not confirmed (paymentDisputed).
+  final bool disputed;
 
   /// What happens next, phrased for this device's user.
   final String headline;
@@ -143,6 +147,25 @@ RecordOverview overviewOf(Map<String, dynamic> record, SigningSession session) {
         : const RecordOverview(
             bucket: RecordBucket.waiting,
             headline: 'Chờ Bên A gửi gói hồ sơ hoàn tất',
+          );
+  }
+  if (session.state == AgreementState.paymentDisputed) {
+    return role == PartyRole.partyA
+        ? RecordOverview(
+            bucket: record['readOnly'] == true
+                ? RecordBucket.waiting
+                : RecordBucket.action,
+            headline: 'Bên B báo đã chuyển nhưng bạn chưa xác nhận',
+            detail:
+                'Bên B đã khóa bằng chứng đối soát. Kiểm tra app ngân hàng; nếu đã nhận tiền, xác nhận để hoàn tất hợp đồng.',
+            disputed: true,
+          )
+        : const RecordOverview(
+            bucket: RecordBucket.waiting,
+            headline: 'Đã khóa bằng chứng — chờ Bên A xác nhận',
+            detail:
+                'Bên A chưa xác nhận đã nhận tiền. Bạn có thể xuất gói PDF/ZIP làm bằng chứng; nếu A xác nhận muộn, hợp đồng vẫn hoàn tất.',
+            disputed: true,
           );
   }
   final mine = record['readOnly'] == true ? null : _allowed(session, role);

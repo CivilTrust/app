@@ -535,6 +535,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
     final synced = DateTime.tryParse(local['lastSyncedAt']?.toString() ?? '');
     final palette = AppPalette.of(context);
     final (eyebrow, eyebrowColor) = switch (overview.bucket) {
+      _ when overview.disputed => ('ĐANG TRANH CHẤP THANH TOÁN', palette.alertText),
       RecordBucket.action => ('ĐẾN LƯỢT BẠN', palette.alertText),
       RecordBucket.done => ('ĐÃ XONG', palette.signalText),
       _ => ('ĐANG CHỜ BÊN KIA', palette.muted),
@@ -598,7 +599,11 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
             style: TextStyle(fontSize: 12, color: palette.muted),
           ),
           const SizedBox(height: AppSpacing.xl),
-          StepDots(labels: compact.labels, current: compact.current),
+          StepDots(
+            labels: compact.labels,
+            current: compact.current,
+            alert: overview.disputed,
+          ),
           const SizedBox(height: AppSpacing.xl),
           if (!payerProposal &&
               WorkflowRules.creator(current.draft) == PartyRole.partyB)
@@ -607,7 +612,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
               message: 'Phiên này giữ nguyên quy tắc B ký trước, A ký sau. Chỉ đề xuất B tạo mới áp dụng A ký trước; không tự đổi thứ tự của hồ sơ đang có.',
             ),
           if (busy) const LinearProgressIndicator(),
-          if (message.isNotEmpty) StatusMessage(message, tone: messageTone),
+          if (message.isNotEmpty) flowMessage(message, messageTone),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -895,13 +900,43 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
             ),
           ],
           if (allows(WorkflowAction.escalateUnconfirmed)) ...[
-            const SizedBox(height: AppSpacing.sm),
-            OutlinedButton.icon(
-              onPressed: busy
-                  ? null
-                  : () => confirmAndAct(WorkflowAction.escalateUnconfirmed),
-              icon: const Icon(Icons.report_problem_outlined),
-              label: const Text('Báo A chưa xác nhận & khóa bằng chứng'),
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppTone.warning.bg(context),
+                borderRadius: AppRadius.card,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Đã chuyển mà Bên A chưa xác nhận?',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Ghi lại mã giao dịch ngân hàng để khóa bằng chứng đối soát. '
+                    'Sau đó không bên nào hủy được hợp đồng; bạn xuất được gói PDF/ZIP '
+                    'có đủ 2 chữ ký và danh tính. Nếu A xác nhận muộn, hợp đồng vẫn hoàn tất.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.45,
+                      color: AppPalette.of(context).body,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  OutlinedButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () => confirmAndAct(
+                            WorkflowAction.escalateUnconfirmed,
+                          ),
+                    icon: const Icon(Icons.report_problem_outlined),
+                    label: const Text('Báo A chưa xác nhận & khóa bằng chứng'),
+                  ),
+                ],
+              ),
             ),
           ],
           if (payerProposal && current.transfer != null) ...[

@@ -260,7 +260,7 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
         const SizedBox(height: AppSpacing.md),
       ],
       if (busy) const LinearProgressIndicator(),
-      if (message.isNotEmpty) StatusMessage(message, tone: messageTone),
+      if (message.isNotEmpty) flowMessage(message, messageTone),
       if (step == 0) _openStep(),
       if (step == 1) _readStep(),
       if (step == 2) _identityStep(),

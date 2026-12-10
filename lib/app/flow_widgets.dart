@@ -210,6 +210,10 @@ class IdentitySummary extends StatelessWidget {
                     'Cấp ngày ${attributes['issuedDate']} · ${attributes['issuedBy'] ?? ''}',
                     style: muted,
                   ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 4),
+                  child: MaskedIdNote(),
+                ),
                 Text('Ngày sinh: ${attributes['dateOfBirth'] ?? ''}', style: muted),
                 Text('Thường trú: $address', style: muted),
                 if (current.isNotEmpty && current != address)
@@ -460,4 +464,113 @@ class _DashedBorderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DashedBorderPainter old) => old.color != color;
+}
+
+/// True when an error comes from the same-card guard (A and B scanned the
+/// same CCCD/Passport within one agreement).
+bool isSameCardError(String message) =>
+    message.contains('cùng CCCD') || message.contains('cùng một CCCD');
+
+/// Inline status, upgraded to a dedicated explanation for known cases.
+Widget flowMessage(String message, AppTone tone) => isSameCardError(message)
+    ? const SameCardNotice()
+    : StatusMessage(message, tone: tone);
+
+/// Figma "Không thể tự ký với chính mình": shown when the scanned card
+/// matches the other party's card in this agreement.
+class SameCardNotice extends StatelessWidget {
+  const SameCardNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppTone.danger.bg(context),
+          borderRadius: AppRadius.card,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: AppRadius.medium,
+                  ),
+                  child: Icon(
+                    Icons.person_off_outlined,
+                    color: AppTone.danger.fg(context),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
+                    'Không thể tự ký với chính mình',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: palette.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'Giấy tờ vừa quét trùng với CCCD / hộ chiếu của bên kia trong hợp đồng này. '
+              'Mỗi bên phải dùng giấy tờ của chính mình, trên điện thoại của mình.',
+              style: TextStyle(fontSize: 14, height: 1.45, color: palette.body),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.lock_outline, size: 16, color: palette.muted),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'App so khớp bằng mã băm riêng của hợp đồng này; không lưu và không gửi số giấy tờ.',
+                    style: TextStyle(fontSize: 12, color: palette.muted),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Figma privacy note under an identity: the ID number is censored in the
+/// contract, PDF and ZIP; only a salted commitment allows later matching.
+class MaskedIdNote extends StatelessWidget {
+  const MaskedIdNote({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.visibility_off_outlined, size: 14, color: palette.muted),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            'Số giấy tờ được che giữa trong hợp đồng, PDF và gói ZIP. Người có gói hồ sơ vẫn đối chiếu được ở tab Kiểm tra.',
+            style: TextStyle(fontSize: 12, height: 1.4, color: palette.muted),
+          ),
+        ),
+      ],
+    );
+  }
 }

@@ -730,7 +730,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
         if (busy) const LinearProgressIndicator(),
         if (message.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
-          StatusMessage(message, tone: messageTone),
+          flowMessage(message, messageTone),
         ],
         if (stage > 0 &&
             stage < 4 &&
@@ -1151,6 +1151,16 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
                   style: strong(),
                 ),
               ),
+              if (identityA != null &&
+                  identityA!.documentNumberMasked.isNotEmpty)
+                row(
+                  'Giấy tờ của bạn',
+                  Text(
+                    identityA!.documentNumberMasked,
+                    textAlign: TextAlign.end,
+                    style: strong().copyWith(fontFamily: AppFonts.mono),
+                  ),
+                ),
               row(
                 'Số tiền',
                 Text(
@@ -1159,6 +1169,10 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
                   style: strong(15).copyWith(fontFamily: AppFonts.mono),
                 ),
               ),
+              if (identityA != null) ...[
+                const SizedBox(height: 10),
+                const MaskedIdNote(),
+              ],
               const SizedBox(height: 12),
               Text(
                 'Thông tin chuyển khoản sẽ được khóa',

@@ -318,9 +318,17 @@ Future<bool> confirmIrreversible(
 /// Figma horizontal stepper: dots joined by a line, label under each dot.
 /// Done = signal dot, current = larger signal dot with tint ring.
 class StepDots extends StatelessWidget {
-  const StepDots({required this.labels, required this.current, super.key});
+  const StepDots({
+    required this.labels,
+    required this.current,
+    this.alert = false,
+    super.key,
+  });
 
   final List<String> labels;
+
+  /// Paints the current step in the alert colour (e.g. payment dispute).
+  final bool alert;
 
   /// Index of the current step; `labels.length` means everything is done.
   final int current;
@@ -359,9 +367,18 @@ class StepDots extends StatelessWidget {
                           height: i == current ? 18 : 10,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: i <= current ? AppColors.signal : palette.line,
+                            color: alert && i == current
+                                ? AppColors.alert
+                                : i <= current
+                                ? AppColors.signal
+                                : palette.line,
                             border: i == current
-                                ? Border.all(color: palette.signalTint, width: 3)
+                                ? Border.all(
+                                    color: alert
+                                        ? AppTone.danger.bg(context)
+                                        : palette.signalTint,
+                                    width: 3,
+                                  )
                                 : null,
                           ),
                         ),
@@ -417,4 +434,72 @@ class StepDots extends StatelessWidget {
   final steps = [done(1), done(2), done(3), done(5), done(6)];
   final current = steps.indexWhere((d) => !d);
   return (labels: labels, current: current == -1 ? labels.length : current);
+}
+
+/// Figma segmented control: ink pill on a fill track, equal-width options.
+class SegmentedPills<T> extends StatelessWidget {
+  const SegmentedPills({
+    required this.options,
+    required this.value,
+    required this.onChanged,
+    super.key,
+  });
+
+  final List<(T, String)> options;
+  final T value;
+  final ValueChanged<T>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: palette.fill,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Row(
+        children: [
+          for (final (option, label) in options)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: option == value,
+                child: Material(
+                  color: option == value ? palette.ink : Colors.transparent,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    onTap: onChanged == null ? null : () => onChanged!(option),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: option == value
+                                  ? (dark ? AppColors.ink : Colors.white)
+                                  : palette.body,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

@@ -4,6 +4,7 @@ import '../../app/flow_widgets.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/components.dart';
 import '../../ui/form_fields.dart';
+import 'document_guide.dart';
 import 'document_reader_parser.dart';
 import 'identity_service.dart';
 import 'mrz_ocr_service.dart';
@@ -59,6 +60,8 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
   late final MrzOcrService _ocr = widget.ocrService ?? MrzOcrService();
   bool _ocrBusy = false;
   bool _showManualFallback = false;
+  ScanDocument _document = ScanDocument.cccd;
+  bool _showGuide = false;
   String? _mrzError;
 
   @override
@@ -197,6 +200,18 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                 style: textTheme.bodyMedium?.copyWith(color: palette.body),
               ),
               const SizedBox(height: AppSpacing.lg),
+              Text('Loại giấy tờ', style: textTheme.titleSmall),
+              const SizedBox(height: AppSpacing.sm),
+              SegmentedPills<ScanDocument>(
+                options: [
+                  for (final doc in ScanDocument.values) (doc, doc.label),
+                ],
+                value: _document,
+                onChanged: isBusy
+                    ? null
+                    : (doc) => setState(() => _document = doc),
+              ),
+              const SizedBox(height: AppSpacing.md),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -225,7 +240,7 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Quét chip CCCD / Hộ chiếu',
+                            _document.optionTitle,
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
@@ -234,7 +249,7 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            widget.subtitle,
+                            widget.isMock ? widget.subtitle : _document.optionSubtitle,
                             style: TextStyle(
                               fontSize: 13,
                               color: palette.muted,
@@ -250,7 +265,28 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                   ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
+              const SizedBox(height: AppSpacing.sm),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _showGuide = !_showGuide),
+                  icon: Icon(
+                    _showGuide ? Icons.expand_less : Icons.help_outline,
+                    size: 18,
+                  ),
+                  label: Text(
+                    _showGuide
+                        ? 'Ẩn hướng dẫn'
+                        : _document == ScanDocument.cccd
+                        ? 'Dòng MRZ và chip CCCD ở đâu?'
+                        : 'Dòng MRZ và chip hộ chiếu ở đâu?',
+                  ),
+                ),
+              ),
+              if (_showGuide) ...[
+                DocumentGuide(document: _document),
+                const SizedBox(height: AppSpacing.md),
+              ],
               CheckboxListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
@@ -282,7 +318,7 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                     _ocrBusy
                         ? 'Đang đọc MRZ từ ảnh...'
                         : widget.busy
-                        ? 'Đang chờ chạm chip NFC...'
+                        ? _document.tapHint
                         : widget.actionLabel,
                   ),
                 ),
@@ -328,9 +364,9 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                     controller: _docController,
                     enabled: !isBusy,
                     textCapitalization: TextCapitalization.characters,
-                    decoration: const InputDecoration(
-                      labelText: 'Số CCCD (12 số) / Hộ chiếu',
-                      hintText: 'VD: 001095000001 hoặc C1234567',
+                    decoration: InputDecoration(
+                      labelText: _document.manualNumberLabel,
+                      hintText: _document.manualNumberHint,
                     ),
                     validator: (v) {
                       final cleaned = (v ?? '').trim();

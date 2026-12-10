@@ -44,13 +44,17 @@ class RecordSummary {
   }
 
   /// Short right-hand status, e.g. "Đến lượt bạn", "Chờ Bên B ký".
-  String get statusLabel => switch (overview.bucket) {
-    RecordBucket.action => 'Đến lượt bạn',
-    RecordBucket.waiting =>
-      overview.headline.length <= 26 ? overview.headline : 'Đang chờ bên kia',
-    RecordBucket.done => 'Hoàn tất',
-    RecordBucket.draft => 'Bản nháp',
-  };
+  String get statusLabel => overview.disputed
+      ? 'Đang tranh chấp'
+      : switch (overview.bucket) {
+          RecordBucket.action => 'Đến lượt bạn',
+          RecordBucket.waiting =>
+            overview.headline.length <= 26
+                ? overview.headline
+                : 'Đang chờ bên kia',
+          RecordBucket.done => 'Hoàn tất',
+          RecordBucket.draft => 'Bản nháp',
+        };
 }
 
 RecordSummary? summarizeRecord(
@@ -99,8 +103,9 @@ List<({Map<String, dynamic> record, RecordSummary? summary})> listRecords(
   int rank(RecordBucket? bucket) =>
       bucket == null ? 9 : RecordBucket.values.indexOf(bucket);
   items.sort(
-    (a, b) => rank(a.summary?.overview.bucket)
-        .compareTo(rank(b.summary?.overview.bucket)),
+    (a, b) =>
+        rank(a.summary?.overview.bucket)
+            .compareTo(rank(b.summary?.overview.bucket)),
   );
   return items;
 }
@@ -142,11 +147,13 @@ class RecordRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    final statusColor = switch (summary.overview.bucket) {
-      RecordBucket.action => palette.alertText,
-      RecordBucket.done => palette.signalText,
-      _ => palette.muted,
-    };
+    final statusColor = summary.overview.disputed
+        ? palette.alertText
+        : switch (summary.overview.bucket) {
+            RecordBucket.action => palette.alertText,
+            RecordBucket.done => palette.signalText,
+            _ => palette.muted,
+          };
     final amount = summary.amountVnd;
     return Semantics(
       button: true,
