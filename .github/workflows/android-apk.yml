@@ -20,11 +20,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Java 17
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Rust toolchain for quantum_crypto
         uses: dtolnay/rust-toolchain@stable
