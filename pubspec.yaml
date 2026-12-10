@@ -82,6 +82,7 @@ flutter:
     - template/Hop-dong-thue-nha-lam-tam-tru.docx
     - template/hop-dong-vay-tien_1009151044_2311232834.doc
     - assets/trust_anchors/csca_master_list.json
+    - assets/brand/civiltrust_mark.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:
