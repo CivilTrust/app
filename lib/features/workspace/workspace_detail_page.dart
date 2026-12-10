@@ -1108,6 +1108,9 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                           role == PartyRole.partyA &&
                           local['finalized'] != true) {
                         await artifacts.finalize(widget.localId);
+                      } else if (current.state == AgreementState.paymentPending ||
+                          current.state == AgreementState.paymentDisputed) {
+                        await artifacts.saveDisputeEvidence(widget.localId);
                       } else {
                         await artifacts.savePayerStage(widget.localId);
                       }
