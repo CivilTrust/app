@@ -27,8 +27,7 @@ class IdentityVerifyCard extends StatefulWidget {
     this.enabled = true,
     this.isMock = false,
     this.actionLabel = 'Chụp MRZ & Quét chip NFC',
-    this.subtitle =
-        'Chụp nhanh mặt sau CCCD / trang Hộ chiếu để mở khóa chip, rồi chạm vào mặt sau máy.',
+    this.subtitle = 'Chụp nhanh mặt sau CCCD / trang Hộ chiếu để mở khóa chip, rồi chạm vào mặt sau máy.',
     this.consentLabel =
         'Tôi đồng ý quét chip CCCD / Hộ chiếu để lập và ký hợp đồng.',
     super.key,
@@ -107,8 +106,7 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
       if (!mounted) return;
       setState(() {
         _ocrBusy = false;
-        _mrzError =
-            'Không quét được ảnh MRZ. Hãy chụp lại rõ nét hoặc dùng nhập thủ công bên dưới.';
+        _mrzError = 'Không quét được ảnh MRZ. Hãy chụp lại rõ nét hoặc dùng nhập thủ công bên dưới.';
       });
     }
   }
@@ -144,7 +142,9 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
       final parsed = DocumentReaderParser.parseMrz(result);
       setState(() {
         _docController.text = parsed.documentNumber;
-        if (parsed.dateOfBirth != null) _dobController.text = parsed.dateOfBirth!;
+        if (parsed.dateOfBirth != null) {
+          _dobController.text = parsed.dateOfBirth!;
+        }
         if (parsed.expiryDate != null) {
           _expiryController.text = parsed.expiryDate!;
         }
@@ -249,7 +249,9 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            widget.isMock ? widget.subtitle : _document.optionSubtitle,
+                            widget.isMock
+                                ? widget.subtitle
+                                : _document.optionSubtitle,
                             style: TextStyle(
                               fontSize: 13,
                               color: palette.muted,
@@ -302,7 +304,8 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                 tone: AppTone.info,
                 icon: Icons.lock_outline,
                 title: 'Khi ký, bạn sẽ chạm thẻ lần nữa',
-                message: 'Để xác nhận đúng là bạn. Dữ liệu chỉ xử lý trên máy này.',
+                message:
+                    'Để xác nhận đúng là bạn. Dữ liệu chỉ xử lý trên máy này.',
               ),
               if (_mrzError != null) ...[
                 const SizedBox(height: AppSpacing.xs),
@@ -313,7 +316,9 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: canAct ? _scanMrzAndVerify : null,
-                  icon: Icon(widget.isMock ? Icons.nfc : Icons.camera_alt_outlined),
+                  icon: Icon(
+                    widget.isMock ? Icons.nfc : Icons.camera_alt_outlined,
+                  ),
                   label: Text(
                     _ocrBusy
                         ? 'Đang đọc MRZ từ ảnh...'
@@ -411,7 +416,9 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                     child: OutlinedButton.icon(
                       onPressed: canAct ? _submitManualFallback : null,
                       icon: const Icon(Icons.nfc),
-                      label: const Text('Mở khóa bằng thông tin dự phòng & Quét NFC'),
+                      label: const Text(
+                        'Mở khóa bằng thông tin dự phòng & Quét NFC',
+                      ),
                     ),
                   ),
                 ],

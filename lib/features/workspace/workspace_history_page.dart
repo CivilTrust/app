@@ -10,6 +10,8 @@ import '../../app/more_menu.dart';
 import '../home/home_dashboard.dart' show SquareIconButton;
 import 'record_summary.dart';
 import 'agreement_vault.dart';
+import 'detail_widgets.dart';
+import 'vault_views.dart';
 import 'workspace_overview.dart';
 import 'workspace_service.dart';
 import '../../core/models/agreement.dart';
@@ -86,28 +88,22 @@ class _WorkspaceHistoryPageState extends State<WorkspaceHistoryPage> {
     }
     if (!mounted) return;
     final password = TextEditingController();
-    final value = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Mật khẩu của gói khôi phục'),
-        content: TextField(
-          controller: password,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, password.text),
-            child: const Text('Nhập gói'),
-          ),
-        ],
+    final ok = await showActionSheet(
+      context,
+      title: 'Nhập gói khôi phục',
+      description: 'Nhập mật khẩu đã dùng khi xuất gói. Hồ sơ đang có không bị thay bằng bản cũ hơn.',
+      confirmLabel: 'Nhập gói',
+      canSubmit: () => password.text.isNotEmpty,
+      body: (sheet, refresh) => TextField(
+        controller: password,
+        obscureText: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        onChanged: (_) => refresh(),
+        decoration: const InputDecoration(labelText: 'Mật khẩu gói khôi phục'),
       ),
     );
+    final value = ok ? password.text : null;
     password.clear();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       password.dispose();
@@ -156,23 +152,19 @@ class _WorkspaceHistoryPageState extends State<WorkspaceHistoryPage> {
   }
 
   void _more() => widget.onMore?.call([
-    if (vault.unlocked) ...[
-      MoreMenuEntry(
-        icon: Icons.download_outlined,
-        title: 'Xuất gói khôi phục',
-        subtitle: 'Sao lưu kho, mã hóa bằng mật khẩu kho',
-        onTap: () => run(exportBackup),
-      ),
-      MoreMenuEntry(
-        icon: Icons.lock_outline,
-        title: 'Khóa kho',
-        onTap: vault.lock,
-      ),
-    ],
     MoreMenuEntry(
-      icon: Icons.upload_file_outlined,
-      title: 'Nhập gói khôi phục',
-      onTap: () => run(importBackup),
+      icon: Icons.shield_outlined,
+      title: 'Sao lưu và bảo mật kho',
+      subtitle: vault.unlocked
+          ? 'Xuất / nhập gói khôi phục, khóa kho'
+          : 'Nhập gói khôi phục',
+      onTap: () => showVaultBackupSheet(
+        context,
+        unlocked: vault.unlocked,
+        onExport: () => run(exportBackup),
+        onImport: () => run(importBackup),
+        onLock: vault.lock,
+      ),
     ),
   ]);
 
@@ -210,20 +202,27 @@ class _WorkspaceHistoryPageState extends State<WorkspaceHistoryPage> {
         if (busy) const LinearProgressIndicator(),
         if (message.isNotEmpty) StatusMessage(message, tone: messageTone),
         if (!vault.unlocked) ...[
-          EmptyState(
-            icon: Icons.lock_outline,
-            title: 'Kho hợp đồng đang khóa',
-            message:
-                'Mở bằng mật khẩu kho trên thiết bị này hoặc nhập gói khôi phục.',
-            action: FilledButton.icon(
-              onPressed: busy
-                  ? null
-                  : () => run(() async {
-                      await widget.unlock();
-                    }),
-              icon: const Icon(Icons.lock_open),
-              label: const Text('Mở / tạo kho hợp đồng'),
-            ),
+          const SizedBox(height: AppSpacing.md),
+          const Align(alignment: Alignment.centerLeft, child: VaultBadge()),
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            'Kho hợp đồng đang khóa',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Mở kho để xem hồ sơ, tiếp tục bản nháp và nhận thông báo. Kho chỉ lưu trên máy này. Đổi máy? Nhập gói khôi phục trong menu “…”.',
+            style: TextStyle(fontSize: 14, height: 1.45, color: palette.body),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          FilledButton.icon(
+            onPressed: busy
+                ? null
+                : () => run(() async {
+                    await widget.unlock();
+                  }),
+            icon: const Icon(Icons.lock_open),
+            label: const Text('Mở / tạo kho hợp đồng'),
           ),
         ] else ...[
           TextField(

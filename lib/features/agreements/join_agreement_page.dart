@@ -1,10 +1,13 @@
 import 'package:flutter/services.dart';
+
 import 'agreement_validator.dart';
 
 import 'package:flutter/material.dart';
 
 import '../../app/flow_widgets.dart';
 import '../../ui/app_theme.dart';
+import '../payment/vietqr_banks.dart';
+import '../workspace/detail_widgets.dart';
 import '../../ui/notifier.dart';
 import '../../core/config/app_config.dart';
 import '../../core/crypto/hash_service.dart';
@@ -350,65 +353,71 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
     } on ArgumentError {
       /* Legacy unsupported fields must not crash the page. */
     }
+    final palette = AppPalette.of(context);
+    final templateId = session!.draft.templateId;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionCard(
-          title: session!.draft.title,
-          icon: Icons.description_outlined,
-          child: Container(
-            width: double.infinity,
-            constraints: const BoxConstraints(maxHeight: 480),
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? AppDarkColors.paper
-                  : AppColors.fill,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? AppDarkColors.border
-                    : AppColors.line,
-              ),
-            ),
-            child: SingleChildScrollView(
-              child: SelectableText(
-                session!.draft.terms,
-                style: const TextStyle(height: 1.55),
-              ),
-            ),
-          ),
+        InfoNote(
+          'Bạn được mời ký với vai trò ${PartyRole.partyB.businessLabel(templateId)} (Bên B).',
         ),
-        const SizedBox(height: 14),
-        if (payment != null)
-          SectionCard(
-            title: 'Thông tin chuyển khoản đã khóa',
-            icon: Icons.account_balance,
-            child: SelectableText(payment.copyText),
-          )
-        else
+        const SizedBox(height: AppSpacing.md),
+        InfoTable(
+          rows: [
+            info('Hợp đồng', session!.draft.title),
+            info(
+              'Số tiền chuyển',
+              DisplayFormatters.vnd(session!.draft.amountVnd)
+                  .replaceAll(' VNĐ', '₫'),
+              mono: true,
+            ),
+            if (payment != null) ...[
+              info(
+                'Ngân hàng nhận',
+                bankByBin(payment.bankBin)?.shortName ?? payment.bankBin,
+              ),
+              info('Số tài khoản', payment.accountNumber, mono: true),
+              info('Tên người nhận', payment.accountName),
+            ],
+            if (expiresAt != null)
+              info('Phiên hết hạn', DisplayFormatters.dateTime(expiresAt!)),
+          ],
+        ),
+        if (payment == null) ...[
+          const SizedBox(height: AppSpacing.md),
           const TrustNotice(
             title: 'Thông tin chuyển khoản chưa được hỗ trợ',
             message: 'Hãy liên hệ Bên A để kiểm tra và tạo phiên mới. Không sửa nội dung đã ký.',
           ),
-        const SizedBox(height: 14),
-        SectionCard(
-          title: 'Thông tin phiên ký',
-          icon: Icons.shield_outlined,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Vai trò: Bên B · ${PartyRole.partyB.businessLabel(session!.draft.templateId)}',
-                style: const TextStyle(fontWeight: FontWeight.w700),
+        ],
+        const SizedBox(height: AppSpacing.xl),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Nội dung hợp đồng',
+                style: Theme.of(context).textTheme.titleLarge,
               ),
-              Text(
-                'Số tiền chuyển: ${DisplayFormatters.vnd(session!.draft.amountVnd)}',
-              ),
-              if (expiresAt != null)
-                Text(
-                  'Phiên hết hạn: ${DisplayFormatters.dateTime(expiresAt!)}',
-                ),
-            ],
+            ),
+            Text(
+              '${RegExp(r'^(Điều|ĐIỀU) \d+', multiLine: true).allMatches(session!.draft.terms).length} điều',
+              style: TextStyle(fontSize: 13, color: palette.muted),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Container(
+          constraints: const BoxConstraints(maxHeight: 360),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: palette.fill,
+            borderRadius: AppRadius.large,
+          ),
+          child: SingleChildScrollView(
+            child: SelectableText(
+              session!.draft.terms,
+              style: TextStyle(fontSize: 14, height: 1.55, color: palette.body),
+            ),
           ),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -430,7 +439,33 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
   }
 
   Widget _identityStep() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      Text(
+        'Xác nhận ký hợp đồng',
+        style: Theme.of(context).textTheme.headlineSmall,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Text(
+        'Bạn ký với vai trò ${PartyRole.partyB.businessLabel(session!.draft.templateId)}. Sau khi ký, nội dung bị khóa và bạn cần chuyển tiền cho Bên A.',
+        style: TextStyle(
+          fontSize: 14,
+          height: 1.45,
+          color: AppPalette.of(context).body,
+        ),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      InfoTable(
+        rows: [
+          info(
+            'Cần chuyển sau khi ký',
+            DisplayFormatters.vnd(session!.draft.amountVnd)
+                .replaceAll(' VNĐ', '₫'),
+            mono: true,
+          ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.md),
       SectionCard(
         title:
             'Bên B · ${PartyRole.partyB.businessLabel(session!.draft.templateId)}',
@@ -444,6 +479,7 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
       const SizedBox(height: 12),
       CheckboxListTile(
         value: accepted,
+        contentPadding: EdgeInsets.zero,
         onChanged: (value) => setState(() => accepted = value ?? false),
         title: const Text(
           'Tôi xác nhận thông tin đúng, đã đọc và đồng ý toàn bộ hợp đồng.',
@@ -453,13 +489,11 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
         ),
         controlAffinity: ListTileControlAffinity.leading,
       ),
-      SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          onPressed: busy || !accepted ? null : sign,
-          icon: const Icon(Icons.draw),
-          label: const Text('Đồng ý và ký hợp đồng'),
-        ),
+      const SizedBox(height: AppSpacing.sm),
+      FilledButton.icon(
+        onPressed: busy || !accepted ? null : sign,
+        icon: const Icon(Icons.draw),
+        label: const Text('Đồng ý và ký hợp đồng'),
       ),
       TextButton(
         onPressed: busy
@@ -517,9 +551,8 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
               ? 'Bên A sẽ kiểm tra tiền thực tế, sau đó tạo PDF cuối và gói hồ sơ bằng chứng.'
               : 'Hãy nhận gói hồ sơ ZIP/.ctbundle trực tiếp từ Bên A.',
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: AppSpacing.md),
         OutlinedButton.icon(

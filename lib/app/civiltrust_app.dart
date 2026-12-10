@@ -177,7 +177,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
                     Expanded(
                       child: Text(
                         'Thông báo',
-                        style: Theme.of(sheet).textTheme.titleLarge,
+                        style: Theme.of(sheet).textTheme.headlineSmall,
                       ),
                     ),
                     if (watcher.unread > 0)
@@ -205,41 +205,90 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
                   child: ListView.separated(
                     shrinkWrap: true,
                     itemCount: items.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    separatorBuilder: (_, _) =>
+                        const Divider(height: 1, indent: 72),
                     itemBuilder: (_, i) {
                       final item = items[i];
-                      return ListTile(
-                        leading: Icon(
-                          item.needsAction
-                              ? Icons.notification_important_outlined
-                              : Icons.info_outline,
-                          color: item.needsAction
-                              ? AppTone.warning.foreground
-                              : AppTone.info.foreground,
-                        ),
-                        title: Text(
-                          item.title,
-                          style: TextStyle(
-                            fontWeight: item.read
-                                ? FontWeight.w500
-                                : FontWeight.w700,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '${item.message}\n${DisplayFormatters.dateTime(item.at)}',
-                        ),
-                        isThreeLine: true,
-                        trailing: item.read
-                            ? null
-                            : const Icon(
-                                Icons.circle,
-                                size: 10,
-                                color: AppColors.signal,
-                              ),
+                      final palette = AppPalette.of(sheet);
+                      return InkWell(
                         onTap: () {
                           Navigator.pop(sheet);
                           _openFromNotification(item);
                         },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: item.needsAction
+                                      ? AppColors.alert.withValues(alpha: 0.12)
+                                      : palette.fill,
+                                  borderRadius: AppRadius.medium,
+                                ),
+                                child: Icon(
+                                  item.needsAction
+                                      ? Icons.notification_important_outlined
+                                      : Icons.notifications_none,
+                                  size: 20,
+                                  color: item.needsAction
+                                      ? palette.alertText
+                                      : palette.ink,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.title,
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        color: palette.ink,
+                                        fontWeight: item.read
+                                            ? FontWeight.w500
+                                            : FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      item.message,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        height: 1.4,
+                                        color: palette.body,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      DisplayFormatters.dateTime(item.at),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: palette.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (!item.read)
+                                const Padding(
+                                  padding: EdgeInsets.only(left: 8, top: 6),
+                                  child: Icon(
+                                    Icons.circle,
+                                    size: 10,
+                                    color: AppColors.signal,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       );
                     },
                   ),
@@ -362,7 +411,12 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
 
   static const _webDestinations = [
     (Icons.home_outlined, Icons.home, 'Trang chủ', 'Trang chủ'),
-    (Icons.verified_user_outlined, Icons.verified_user, 'Kiểm tra', 'Kiểm tra hợp đồng'),
+    (
+      Icons.verified_user_outlined,
+      Icons.verified_user,
+      'Kiểm tra',
+      'Kiểm tra hợp đồng',
+    ),
   ];
 
   List<(IconData, IconData, String, String)> get _activeDestinations =>
@@ -371,7 +425,12 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
     (Icons.home_outlined, Icons.home, 'Trang chủ', 'Trang chủ'),
     (Icons.qr_code_2, Icons.qr_code_2, 'Tham gia', 'Tham gia ký'),
     (Icons.folder_outlined, Icons.folder, 'Hồ sơ', 'Hồ sơ hợp đồng'),
-    (Icons.verified_user_outlined, Icons.verified_user, 'Kiểm tra', 'Kiểm tra hợp đồng'),
+    (
+      Icons.verified_user_outlined,
+      Icons.verified_user,
+      'Kiểm tra',
+      'Kiểm tra hợp đồng',
+    ),
   ];
 
   final _templateTrigger = ValueNotifier<String?>(null);
@@ -394,59 +453,62 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
 
   Future<void> showMoreMenu([List<MoreMenuEntry> extra = const []]) {
     var mode = widget.themeMode;
-    return showMoreMenuSheet(context, () => [
-      ...extra,
-      if (widget.onCycleTheme != null)
+    return showMoreMenuSheet(
+      context,
+      () => [
+        ...extra,
+        if (widget.onCycleTheme != null)
+          MoreMenuEntry(
+            icon: switch (mode) {
+              ThemeMode.system => Icons.brightness_auto_outlined,
+              ThemeMode.light => Icons.light_mode_outlined,
+              ThemeMode.dark => Icons.dark_mode_outlined,
+            },
+            title: switch (mode) {
+              ThemeMode.system => 'Giao diện: Theo hệ thống',
+              ThemeMode.light => 'Giao diện: Sáng',
+              ThemeMode.dark => 'Giao diện: Tối',
+            },
+            subtitle: 'Bấm để đổi sáng / tối',
+            keepOpen: true,
+            onTap: () {
+              widget.onCycleTheme!();
+              mode = switch (mode) {
+                ThemeMode.system => ThemeMode.dark,
+                ThemeMode.dark => ThemeMode.light,
+                ThemeMode.light => ThemeMode.system,
+              };
+            },
+          ),
         MoreMenuEntry(
-          icon: switch (mode) {
-            ThemeMode.system => Icons.brightness_auto_outlined,
-            ThemeMode.light => Icons.light_mode_outlined,
-            ThemeMode.dark => Icons.dark_mode_outlined,
-          },
-          title: switch (mode) {
-            ThemeMode.system => 'Giao diện: Theo hệ thống',
-            ThemeMode.light => 'Giao diện: Sáng',
-            ThemeMode.dark => 'Giao diện: Tối',
-          },
-          subtitle: 'Bấm để đổi sáng / tối',
-          keepOpen: true,
-          onTap: () {
-            widget.onCycleTheme!();
-            mode = switch (mode) {
-              ThemeMode.system => ThemeMode.dark,
-              ThemeMode.dark => ThemeMode.light,
-              ThemeMode.light => ThemeMode.system,
-            };
-          },
+          icon: Icons.help_outline,
+          title: 'Câu hỏi thường gặp',
+          onTap: () => openLegalPage(context, const FaqPage()),
         ),
-      MoreMenuEntry(
-        icon: Icons.help_outline,
-        title: 'Câu hỏi thường gặp',
-        onTap: () => openLegalPage(context, const FaqPage()),
-      ),
-      MoreMenuEntry(
-        icon: Icons.description_outlined,
-        title: 'Điều khoản sử dụng',
-        onTap: () => openLegalPage(
-          context,
-          const LegalDocumentPage(document: termsOfUse),
+        MoreMenuEntry(
+          icon: Icons.description_outlined,
+          title: 'Điều khoản sử dụng',
+          onTap: () => openLegalPage(
+            context,
+            const LegalDocumentPage(document: termsOfUse),
+          ),
         ),
-      ),
-      MoreMenuEntry(
-        icon: Icons.verified_user_outlined,
-        title: 'Chính sách quyền riêng tư',
-        onTap: () => openLegalPage(
-          context,
-          const LegalDocumentPage(document: privacyPolicy),
+        MoreMenuEntry(
+          icon: Icons.verified_user_outlined,
+          title: 'Chính sách quyền riêng tư',
+          onTap: () => openLegalPage(
+            context,
+            const LegalDocumentPage(document: privacyPolicy),
+          ),
         ),
-      ),
-      MoreMenuEntry(
-        icon: Icons.tune,
-        title: 'Công cụ & chẩn đoán',
-        subtitle: 'Kết nối, thử VietQR, NFC',
-        onTap: openTools,
-      ),
-    ]);
+        MoreMenuEntry(
+          icon: Icons.tune,
+          title: 'Công cụ & chẩn đoán',
+          subtitle: 'Kết nối, thử VietQR, NFC',
+          onTap: openTools,
+        ),
+      ],
+    );
   }
 
   @override
@@ -620,7 +682,9 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
                         destinations: [
                           for (final (i, d) in _activeDestinations.indexed) ...[
                             if (hasPlus && i == 2)
-                              Center(child: _PlusButton(onPressed: startCreate)),
+                              Center(
+                                child: _PlusButton(onPressed: startCreate),
+                              ),
                             NavigationDestination(
                               icon: Icon(d.$1),
                               selectedIcon: Icon(d.$2),
