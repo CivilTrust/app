@@ -191,4 +191,33 @@ void main() {
     );
     expect(confirmed, isNull);
   });
+
+  test('extractMrzFromOcrText parses noisy TD3 Passport OCR and builds BAC key', () {
+    const noisyOcr = '''
+PASSPORT / HO CHIEU
+P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<
+L898902C36UTO7408122F1204159ZE184226B<<<<<10
+''';
+    final parsed = DocumentReaderParser.extractMrzFromOcrText(
+      noisyOcr,
+      now: DateTime(2026, 12, 10),
+    );
+    expect(parsed.checkDigitsValid, isTrue);
+    expect(parsed.documentNumber, 'L898902C3');
+    expect(parsed.mrzBacKey, 'L898902C3674081221204159');
+
+    final builtPassport = DocumentReaderParser.buildBacKey(
+      documentNumber: 'L898902C3',
+      birthDate: DateTime(1974, 8, 12),
+      expiryDate: DateTime(2012, 4, 15),
+    );
+    expect(builtPassport, parsed.mrzBacKey);
+
+    final builtCccd = DocumentReaderParser.buildBacKey(
+      documentNumber: '001099012345',
+      birthDate: DateTime(1990, 1, 1),
+      expiryDate: DateTime(2031, 1, 1),
+    );
+    expect(builtCccd, '099012345990010113101012');
+  });
 }

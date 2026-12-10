@@ -357,6 +357,68 @@ class DocumentReaderParser {
         '$exp${_checkDigit(exp)}';
   }
 
+  /// Extracts a valid TD1 (CCCD, 3x30) or TD3 (Passport, 2x44) MRZ block from
+  /// noisy on-device OCR text, verifying ICAO 9303 check digits.
+  static DocumentAutofillResult extractMrzFromOcrText(
+    String rawText, {
+    DateTime? now,
+  }) {
+    final cleanedLines = rawText
+        .toUpperCase()
+        .replaceAll('«', '<')
+        .replaceAll('‹', '<')
+        .split(RegExp(r'\r?\n'))
+        .map((l) => l.replaceAll(RegExp(r'[^A-Z0-9<]'), ''))
+        .where((l) => l.length >= 28)
+        .toList();
+
+    DocumentAutofillResult? fallback;
+
+    // Try TD3 Passport (2 lines of 44 chars, line 1 starts with P)
+    for (var i = 0; i + 1 < cleanedLines.length; i++) {
+      final l1 = cleanedLines[i];
+      final l2 = cleanedLines[i + 1];
+      if (l1.startsWith('P') && l1.length >= 42 && l2.length >= 42) {
+        final c1 = l1.length >= 44 ? l1.substring(0, 44) : l1.padRight(44, '<');
+        final c2 = l2.length >= 44 ? l2.substring(0, 44) : l2.padRight(44, '<');
+        try {
+          final parsed = parseMrz('$c1\n$c2', now: now);
+          if (parsed.checkDigitsValid == true) return parsed;
+          fallback ??= parsed;
+        } catch (_) {}
+      }
+    }
+
+    // Try TD1 CCCD (3 lines of 30 chars, line 1 starts with I/A/C)
+    for (var i = 0; i + 2 < cleanedLines.length; i++) {
+      final l1 = cleanedLines[i];
+      final l2 = cleanedLines[i + 1];
+      final l3 = cleanedLines[i + 2];
+      if (RegExp(r'^[IAC]').hasMatch(l1) &&
+          l1.length >= 28 &&
+          l2.length >= 28 &&
+          l3.length >= 28) {
+        final c1 = l1.length >= 30 ? l1.substring(0, 30) : l1.padRight(30, '<');
+        final c2 = l2.length >= 30 ? l2.substring(0, 30) : l2.padRight(30, '<');
+        final c3 = l3.length >= 30 ? l3.substring(0, 30) : l3.padRight(30, '<');
+        try {
+          final parsed = parseMrz('$c1\n$c2\n$c3', now: now);
+          if (parsed.checkDigitsValid == true) return parsed;
+          fallback ??= parsed;
+        } catch (_) {}
+      }
+    }
+
+    if (fallback != null) {
+      throw const FormatException(
+        'Ảnh MRZ chưa rõ (sai ký tự kiểm tra). Vui lòng chụp lại rõ nét vùng MRZ.',
+      );
+    }
+    throw const FormatException(
+      'Không tìm thấy vùng MRZ trên ảnh. Vui lòng chụp rõ mặt sau CCCD hoặc trang Hộ chiếu.',
+    );
+  }
+
   /// Parses a JSON chip-read payload containing `dg1` (base64 EF.DG1) and/or
   /// `mrz`, plus optional `sod` (base64 EF.SOD) for offline Passive
   /// Authentication against [trustStore].

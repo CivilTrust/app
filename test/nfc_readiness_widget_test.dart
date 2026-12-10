@@ -51,6 +51,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Quét CCCD mock của Bên A'), findsNothing);
     await tester.ensureVisible(
+      find.text('Không quét được MRZ? Nhập khóa thủ công'),
+    );
+    await tester.tap(find.text('Không quét được MRZ? Nhập khóa thủ công'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
       find.widgetWithText(TextFormField, 'Số CCCD (12 số) / Hộ chiếu'),
     );
     await tester.enterText(
@@ -70,9 +75,11 @@ void main() {
     await tester.tap(find.byType(CheckboxListTile).first);
     await tester.pumpAndSettle();
     await tester.ensureVisible(
-      find.text('Quét chip CCCD / Hộ chiếu (Bên A)'),
+      find.text('Mở khóa bằng thông tin dự phòng & Quét NFC'),
     );
-    await tester.tap(find.text('Quét chip CCCD / Hộ chiếu (Bên A)'));
+    await tester.tap(
+      find.text('Mở khóa bằng thông tin dự phòng & Quét NFC'),
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('không chạy trên Web/Windows'), findsWidgets);
     expect(find.text('Tiếp tục xem lại'), findsNothing);
