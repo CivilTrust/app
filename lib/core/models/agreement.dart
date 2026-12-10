@@ -19,6 +19,7 @@ enum AgreementState {
   declined,
   cancelRequested,
   cancelled,
+  abandoned,
 }
 
 class AgreementAttachment {

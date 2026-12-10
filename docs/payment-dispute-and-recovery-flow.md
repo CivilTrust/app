@@ -20,8 +20,18 @@ Two workflow profiles are supported ([workflow_rules.dart](../lib/features/works
 
 ```mermaid
 stateDiagram-v2
-    [*] --> bothSigned: Both parties signed (NFC + PQC/Ed25519)
-    bothSigned --> awaitingReceipt: B calls reportTransfer
+    [*] --> draft: Creator drafts / B proposes
+    draft --> abandoned: Creator withdraws (abandon)
+    draft --> declined: A declines (payer-proposal/1)
+    draft --> contentFrozen: A approves terms & bank
+    contentFrozen --> partyASigned: First signer signs
+    partyASigned --> bothSigned: Second signer signs
+    contentFrozen --> abandoned: Either party abandons (unsigned)
+    partyASigned --> abandoned: Either party abandons (incomplete sigs)
+    bothSigned --> cancelRequested: Either calls requestCancel
+    cancelRequested --> cancelled: Other calls acceptCancel
+    bothSigned --> abandoned: B immediate / A after 10-min grace
+    bothSigned --> awaitingReceipt: B calls reportTransfer (auto-ZIP + Notary)
     awaitingReceipt --> awaitingReceipt: A calls reportIssue (payer-proposal/1)
     awaitingReceipt --> paymentDisputed: B calls escalateUnconfirmed (>= 10 min after transfer)
     awaitingReceipt --> paymentConfirmed: A calls confirmReceived
@@ -30,7 +40,10 @@ stateDiagram-v2
 ```
 
 ### Guardrails
-- **No unilateral cancel after transfer**: `WorkflowAction.requestCancel` is only valid up to `bothSigned`. Once `awaitingReceipt` or `paymentDisputed` is reached, neither party can cancel the agreement.
+- **Flexible pre-transfer discard (`abandon`)**:
+  - In `draft` (creator only) or incomplete-signature states (`contentFrozen`, `partyASigned`, `partyBSigned`, or `cancelRequested` before `bothSigned`), either side can withdraw/abandon immediately without being blocked by a ghosting counterparty (`abandoned`, `RecordBucket.done`).
+  - In `bothSigned` (both signed, no transfer reported yet), Payer B can abandon immediately (`Hủy & không chuyển tiền`), while Recipient A can abandon after a **10-minute grace window** (`WorkflowRules.abandonGrace`) so B has time to complete and report a transfer. Mutual `requestCancel` + `acceptCancel` remains instant anytime before transfer.
+- **No unilateral cancel or abandon after transfer**: Both `requestCancel` and `abandon` are permanently blocked once `reportTransfer` moves the agreement to `awaitingReceipt`, `paymentDisputed`, or `paymentConfirmed`.
 - **Same-card self-contract block**: Party A and Party B cannot sign the same agreement using the same CCCD/Passport (`ceremonyPartyCardTag` in `SessionValidator` and `validateWorkflow`).
 - **Required dispute note**: `escalateUnconfirmed` requires a non-empty note (max 500 chars, e.g., bank transaction reference / reason), hashed into the signed workflow event chain (`detailsHash`).
 

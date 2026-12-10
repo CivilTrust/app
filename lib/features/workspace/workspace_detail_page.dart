@@ -362,6 +362,15 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
         'Tiếp tục thỏa thuận',
         false,
       ),
+      WorkflowAction.abandon => (
+        'Hủy thỏa thuận này?',
+        [
+          'Thỏa thuận sẽ đóng lại ngay lập tức (chưa có chuyển khoản nào được ghi nhận).',
+          'Các chữ ký/lịch sử trước đó (nếu có) vẫn được giữ làm nhật ký đối chiếu.',
+        ],
+        'Xác nhận hủy thỏa thuận',
+        true,
+      ),
     };
     if (await confirmIrreversible(
       context,
@@ -370,6 +379,17 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
       confirmLabel: label,
       destructive: destructive,
     )) {
+      if (action == WorkflowAction.escalateUnconfirmed &&
+          feedback.text.trim().isEmpty) {
+        feedback.text = 'Đã chuyển khoản nhưng Bên A chưa xác nhận';
+      }
+      if (action == WorkflowAction.abandon && feedback.text.trim().isEmpty) {
+        feedback.text = switch (session.state) {
+          AgreementState.draft => 'Người tạo rút đề xuất',
+          AgreementState.bothSigned => 'Hủy do chưa phát sinh chuyển khoản',
+          _ => 'Hủy do chưa đủ chữ ký xác nhận',
+        };
+      }
       await act(action);
     }
   }
@@ -931,16 +951,34 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                   ),
                 );
                 final waiting = cooldown > Duration.zero;
-                return OutlinedButton.icon(
-                  onPressed: busy || waiting
-                      ? null
-                      : () => confirmAndAct(WorkflowAction.escalateUnconfirmed),
-                  icon: const Icon(Icons.report_problem_outlined),
-                  label: Text(
-                    waiting
-                        ? 'Mở đối soát sau ${cooldown.inMinutes + 1} phút (chờ A xác nhận)'
-                        : 'Báo A chưa xác nhận & khóa bằng chứng',
-                  ),
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!waiting) ...[
+                      TextField(
+                        controller: feedback,
+                        maxLength: 500,
+                        decoration: const InputDecoration(
+                          labelText: 'Mã giao dịch / ghi chú đối soát',
+                          hintText: 'VD: FT26345... hoặc lý do chưa thấy A xác nhận',
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                    ],
+                    OutlinedButton.icon(
+                      onPressed: busy || waiting
+                          ? null
+                          : () => confirmAndAct(
+                              WorkflowAction.escalateUnconfirmed,
+                            ),
+                      icon: const Icon(Icons.report_problem_outlined),
+                      label: Text(
+                        waiting
+                            ? 'Mở đối soát sau ${cooldown.inMinutes + 1} phút (chờ A xác nhận)'
+                            : 'Báo A chưa xác nhận & khóa bằng chứng',
+                      ),
+                    ),
+                  ],
                 );
               },
             ),
@@ -1046,8 +1084,9 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
           ],
           if (allows(WorkflowAction.requestCancel) ||
               allows(WorkflowAction.acceptCancel) ||
-              allows(WorkflowAction.rejectCancel)) ...[
-            const SizedBox(height: 12),
+              allows(WorkflowAction.rejectCancel) ||
+              allows(WorkflowAction.abandon)) ...[
+            const SizedBox(height: AppSpacing.md),
             SectionCard(
               title: current.state == AgreementState.cancelRequested
                   ? 'Đề nghị hủy thỏa thuận'
@@ -1061,10 +1100,10 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                       controller: feedback,
                       maxLength: 500,
                       decoration: const InputDecoration(
-                        labelText: 'Lý do đề nghị hủy (bắt buộc)',
+                        labelText: 'Lý do hủy (tùy chọn khi rút đơn, bắt buộc khi đề nghị hai bên)',
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     ValueListenableBuilder<TextEditingValue>(
                       valueListenable: feedback,
                       builder: (_, value, _) => OutlinedButton.icon(
@@ -1074,6 +1113,39 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                         icon: const Icon(Icons.cancel_outlined),
                         label: const Text('Đề nghị hai bên hủy thỏa thuận'),
                       ),
+                    ),
+                  ],
+                  if (allows(WorkflowAction.abandon)) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Builder(
+                      builder: (context) {
+                        final grace = WorkflowRules.remainingAbandonCooldown(
+                          current,
+                          actor: role,
+                          bothSignedAt: DateTime.tryParse(
+                            local['bothSignedAt']?.toString() ?? '',
+                          ),
+                        );
+                        final waiting = grace > Duration.zero;
+                        final label = switch (current.state) {
+                          AgreementState.draft => 'Rút / hủy đề xuất này',
+                          AgreementState.bothSigned
+                              when role == PartyRole.partyA =>
+                            waiting
+                                ? 'Hủy do B chưa chuyển (sau ${grace.inMinutes + 1} phút)'
+                                : 'Hủy vì B chưa chuyển tiền',
+                          AgreementState.bothSigned =>
+                            'Hủy & không chuyển tiền',
+                          _ => 'Hủy thỏa thuận (bên kia chưa ký)',
+                        };
+                        return OutlinedButton.icon(
+                          onPressed: busy || waiting
+                              ? null
+                              : () => confirmAndAct(WorkflowAction.abandon),
+                          icon: const Icon(Icons.delete_sweep_outlined),
+                          label: Text(label),
+                        );
+                      },
                     ),
                   ],
                   if (allows(WorkflowAction.acceptCancel) ||

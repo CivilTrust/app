@@ -331,6 +331,21 @@ class WorkspaceService {
         );
       }
     }
+    if (action == WorkflowAction.abandon) {
+      final remaining = WorkflowRules.remainingAbandonCooldown(
+        current,
+        actor: role,
+        bothSignedAt: DateTime.tryParse(
+          local['bothSignedAt']?.toString() ?? '',
+        ),
+      );
+      if (remaining > Duration.zero) {
+        final mins = remaining.inMinutes + 1;
+        throw StateError(
+          'Vui lòng chờ thêm $mins phút để Bên B có thời gian chuyển khoản trước khi hủy.',
+        );
+      }
+    }
     Map<String, String> identityFields = {};
     if (payerProposal && action == WorkflowAction.approve) {
       if (!consent || identityService == null) {
@@ -462,6 +477,7 @@ class WorkspaceService {
             WorkflowAction.requestCancel,
             WorkflowAction.acceptCancel,
             WorkflowAction.rejectCancel,
+            WorkflowAction.abandon,
           }.contains(action)
           ? {
               'action': action.name,

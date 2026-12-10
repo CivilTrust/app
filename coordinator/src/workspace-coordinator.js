@@ -32,6 +32,11 @@ function next(phase, role, creator, action, payer = false, extra = {}) {
   if (action === 'requestCancel' && ['contentFrozen', 'partyASigned', 'partyBSigned', 'bothSigned'].includes(phase)) return 'cancelRequested';
   if (action === 'acceptCancel' && phase === 'cancelRequested' && extra.cancelBy && extra.cancelBy !== role) return 'cancelled';
   if (action === 'rejectCancel' && phase === 'cancelRequested' && extra.cancelBy && extra.cancelBy !== role && extra.preCancelPhase) return extra.preCancelPhase;
+  if (action === 'abandon') {
+    const prePhase = phase === 'cancelRequested' ? (extra.preCancelPhase || 'contentFrozen') : phase;
+    if (prePhase === 'draft' && role === creator) return 'abandoned';
+    if (['contentFrozen', 'partyASigned', 'partyBSigned', 'bothSigned'].includes(prePhase)) return 'abandoned';
+  }
   throw new Error('Action not allowed for this role/state');
 }
 
@@ -117,6 +122,12 @@ export function createWorkspaceCoordinator({store, legacy, allowedOrigins = null
         if(packet.action==='reportIssue' && row.paymentIssue)return reply(409,{error:'Payment issue already recorded'});
         if(packet.action==='reportTransfer' && row.phase==='awaitingReceipt' && (row.transferResubmits||0)>=3)return reply(409,{error:'Transfer resubmit limit reached'});
         if(packet.action==='escalateUnconfirmed' && (!row.transferReportedAt || now()-row.transferReportedAt < 10*60*1000))return reply(409,{error:'Please wait 10 minutes after reporting transfer before opening a dispute'});
+        if(packet.action==='abandon') {
+          const prePhase = row.phase==='cancelRequested' ? (row.preCancelPhase || 'contentFrozen') : row.phase;
+          if(prePhase==='bothSigned' && role==='partyA' && (!row.bothSignedAt || now()-row.bothSignedAt < 10*60*1000)) {
+            return reply(409,{error:'Please wait 10 minutes after signing so Party B can transfer before abandoning'});
+          }
+        }
         if(packet.action==='requestCancel' && (row.cancelCount||0)>=4)return reply(409,{error:'Cancel request limit reached'});
         const prevPhase = row.phase;
         row.phase = next(row.phase,role,row.creatorRole,packet.action,row.workflowProfile===payerProfile,{
@@ -124,6 +135,7 @@ export function createWorkspaceCoordinator({store, legacy, allowedOrigins = null
           cancelBy: row.cancelBy,
           preCancelPhase: row.preCancelPhase,
         });
+        if(row.phase==='bothSigned' && !row.bothSignedAt)row.bothSignedAt=now();
         if(packet.action==='reportTransfer' && !row.transferReportedAt)row.transferReportedAt=now();
         if(packet.action==='reportIssue')row.paymentIssue=true;
         if(packet.action==='reportTransfer' && prevPhase==='awaitingReceipt'){row.paymentIssue=false;row.transferResubmits=(row.transferResubmits||0)+1;}
