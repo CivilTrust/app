@@ -6,7 +6,9 @@ import '../notary/sct_verification_text.dart';
 import '../notary/sct_verifier.dart';
 import '../notary/signed_commitment_token.dart';
 import '../../core/models/identity_evidence.dart';
+import '../../core/models/identity_profile.dart';
 import '../../core/models/party_signature.dart';
+import '../identity/document_reader_parser.dart';
 import 'evidence_manifest.dart';
 
 enum VerificationLevel {
@@ -350,4 +352,127 @@ String _signatureText(PartySignature? signature) {
     return 'Chữ ký demo v1 trên draft; identity đính kèm chưa được ràng buộc mật mã.';
   }
   return 'Chữ ký điện tử v2 ràng buộc draft, vai trò và thông tin danh tính (${_assurance(signature).toLowerCase()}); không xác thực CCCD thật và không phải chữ ký số được chứng thực.';
+}
+
+/// Verifies a presented CCCD/Passport ID number (or scanned QR / MRZ / chip
+/// payload) against the signed party's [IdentityEvidence] and salted
+/// `identityCommitment` stored in the bundle.
+VerificationResult verifyPartyDocumentId({
+  required PartySignature? partySignature,
+  required String partyLabel,
+  required String rawInput,
+}) {
+  if (partySignature == null) {
+    return VerificationResult(
+      'Đối chiếu $partyLabel',
+      'Hồ sơ chưa có chữ ký của $partyLabel.',
+      VerificationLevel.unavailable,
+    );
+  }
+  final trimmed = rawInput.trim();
+  if (trimmed.isEmpty) {
+    return VerificationResult(
+      'Đối chiếu $partyLabel',
+      'Vui lòng nhập số CCCD/Hộ chiếu hoặc dán mã QR/MRZ để đối chiếu.',
+      VerificationLevel.invalid,
+    );
+  }
+
+  final IdentityEvidence evidence;
+  try {
+    evidence = IdentityEvidence.fromJson(partySignature.identity);
+  } catch (_) {
+    return VerificationResult(
+      'Đối chiếu $partyLabel',
+      'Không đọc được thông tin danh tính của $partyLabel trong hồ sơ.',
+      VerificationLevel.invalid,
+    );
+  }
+
+  final storedDocNum = (evidence.attributes['documentNumber'] ?? '')
+      .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
+      .toUpperCase();
+  if (storedDocNum.isEmpty) {
+    return VerificationResult(
+      'Đối chiếu $partyLabel',
+      'Hồ sơ không lưu số giấy tờ đầy đủ của $partyLabel (chỉ có số che: ${evidence.documentNumberMasked}).',
+      VerificationLevel.unavailable,
+    );
+  }
+
+  if (evidence.source == IdentityEvidence.selfDeclaredSource) {
+    final recomputed = selfDeclaredCommitment(evidence.attributes);
+    if (recomputed == null || recomputed != evidence.identityCommitment) {
+      return VerificationResult(
+        'Đối chiếu $partyLabel',
+        'Mã cam kết identityCommitment trong hồ sơ KHÔNG khớp thuộc tính đã lưu.',
+        VerificationLevel.invalid,
+      );
+    }
+  }
+
+  String inputNumber;
+  DocumentAutofillResult? parsedDoc;
+  if (trimmed.contains('|') ||
+      trimmed.contains('\n') ||
+      trimmed.startsWith('{') ||
+      trimmed.length > 20) {
+    try {
+      parsedDoc = DocumentReaderParser.parseAuto(trimmed);
+      inputNumber = parsedDoc.documentNumber;
+    } on FormatException catch (e) {
+      return VerificationResult(
+        'Đối chiếu $partyLabel',
+        'Không đọc được mã QR/MRZ/Chip: ${e.message}',
+        VerificationLevel.invalid,
+      );
+    }
+  } else {
+    inputNumber = trimmed
+        .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
+        .toUpperCase();
+  }
+
+  if (inputNumber != storedDocNum) {
+    return VerificationResult(
+      'Đối chiếu $partyLabel',
+      'Số giấy tờ "$inputNumber" KHÔNG khớp với $partyLabel trong hồ sơ (${evidence.displayName} · ${evidence.documentNumberMasked}).',
+      VerificationLevel.invalid,
+    );
+  }
+
+  final extraChecks = <String>[];
+  if (parsedDoc != null) {
+    final storedName = (evidence.attributes['fullName'] ?? evidence.displayName)
+        .trim()
+        .toUpperCase();
+    if (parsedDoc.fullName.toUpperCase() != storedName) {
+      return VerificationResult(
+        'Đối chiếu $partyLabel',
+        'Số giấy tờ khớp ($inputNumber) nhưng họ tên "${parsedDoc.fullName}" KHÔNG khớp "$storedName" trong hồ sơ.',
+        VerificationLevel.invalid,
+      );
+    }
+    final storedDob = (evidence.attributes['dateOfBirth'] ?? '').trim();
+    if (parsedDoc.dateOfBirth != null &&
+        storedDob.isNotEmpty &&
+        parsedDoc.dateOfBirth != storedDob) {
+      return VerificationResult(
+        'Đối chiếu $partyLabel',
+        'Số giấy tờ và tên khớp nhưng ngày sinh "${parsedDoc.dateOfBirth}" KHÔNG khớp "$storedDob" trong hồ sơ.',
+        VerificationLevel.invalid,
+      );
+    }
+    extraChecks.add('họ tên & ngày sinh từ ${parsedDoc.sourceLabel}');
+  }
+
+  final commitmentNote = evidence.isSelfDeclared
+      ? 'Khớp cả mã cam kết identityCommitment (${evidence.identityCommitment.substring(0, 12)}…).'
+      : 'Khớp số giấy tờ trong hồ sơ.';
+
+  return VerificationResult(
+    'Đối chiếu $partyLabel',
+    'Khớp số giấy tờ $inputNumber của ${evidence.displayName}${extraChecks.isEmpty ? '' : ' (${extraChecks.join(', ')})'}. $commitmentNote',
+    VerificationLevel.valid,
+  );
 }

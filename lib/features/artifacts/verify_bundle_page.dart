@@ -28,6 +28,31 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
   String? error;
   String? onlineNote;
   var busy = false;
+  String _selectedParty = 'partyA';
+  final _idCheckController = TextEditingController();
+  VerificationResult? _idCheckResult;
+
+  @override
+  void dispose() {
+    _idCheckController.dispose();
+    super.dispose();
+  }
+
+  void _checkDocumentId() {
+    final current = bundle;
+    if (current == null) return;
+    final isA = _selectedParty == 'partyA';
+    final sig = isA
+        ? current.evidence.session.partyA
+        : current.evidence.session.partyB;
+    setState(() {
+      _idCheckResult = verifyPartyDocumentId(
+        partySignature: sig,
+        partyLabel: isA ? 'Bên A' : 'Bên B',
+        rawInput: _idCheckController.text,
+      );
+    });
+  }
 
   Future<void> verify() async {
     final picked = await FilePicker.pickFile(
@@ -64,6 +89,7 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
       bundle = null;
       documentHash = null;
       results = const [];
+      _idCheckResult = null;
     });
     try {
       final restored = ArtifactService(
@@ -231,6 +257,54 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
             icon: Icons.fact_check_outlined,
             child: Column(
               children: [for (final result in results) _ResultTile(result)],
+            ),
+          ),
+        ],
+        if (bundle != null) ...[
+          const SizedBox(height: 16),
+          SectionCard(
+            title: 'Đối chiếu số CCCD / Hộ chiếu với hồ sơ',
+            icon: Icons.badge_outlined,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Nhập số CCCD/Hộ chiếu (hoặc dán mã QR CCCD / MRZ / Chip JSON) để kiểm tra có khớp đúng số giấy tờ và mã cam kết identityCommitment của Bên A hoặc Bên B trong tệp hay không.',
+                ),
+                const SizedBox(height: 12),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'partyA', label: Text('Bên A')),
+                    ButtonSegment(value: 'partyB', label: Text('Bên B')),
+                  ],
+                  selected: {_selectedParty},
+                  onSelectionChanged: (next) => setState(() {
+                    _selectedParty = next.first;
+                    _idCheckResult = null;
+                  }),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _idCheckController,
+                  minLines: 1,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Số CCCD / Hộ chiếu hoặc QR / MRZ',
+                    hintText: 'VD: 001099012345 hoặc chuỗi QR CCCD',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: _checkDocumentId,
+                  icon: const Icon(Icons.person_search_outlined),
+                  label: const Text('Đối chiếu số giấy tờ'),
+                ),
+                if (_idCheckResult != null) ...[
+                  const SizedBox(height: 12),
+                  _ResultTile(_idCheckResult!),
+                ],
+              ],
             ),
           ),
         ],
