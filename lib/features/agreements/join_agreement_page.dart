@@ -302,12 +302,12 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
             decoration: BoxDecoration(
               color: Theme.of(context).brightness == Brightness.dark
                   ? AppDarkColors.paper
-                  : const Color(0xfffffdf7),
+                  : AppColors.fill,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: Theme.of(context).brightness == Brightness.dark
                     ? AppDarkColors.border
-                    : const Color(0xffe7dfcc),
+                    : AppColors.line,
               ),
             ),
             child: SingleChildScrollView(

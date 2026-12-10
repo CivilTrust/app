@@ -232,7 +232,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
                             : const Icon(
                                 Icons.circle,
                                 size: 10,
-                                color: AppColors.primary,
+                                color: AppColors.signal,
                               ),
                         onTap: () {
                           Navigator.pop(sheet);
@@ -464,7 +464,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
         title: watcher.unread == 0
             ? 'CivilTrust'
             : '(${watcher.unread}) CivilTrust',
-        color: AppColors.primary,
+        color: AppColors.ink,
         child: Scaffold(
           appBar: AppBar(
             toolbarHeight: 56,
@@ -508,7 +508,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
                   message: 'Kho hợp đồng đang mở',
                   child: Icon(
                     Icons.lock_open_rounded,
-                    color: AppTone.success.foreground,
+                    color: AppPalette.of(context).signalText,
                     semanticLabel: 'Kho hợp đồng đang mở',
                   ),
                 ),
@@ -591,18 +591,25 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
             : body,
         bottomNavigationBar: useRail
             ? null
-            : NavigationBar(
-                selectedIndex: shell.currentTab,
-                onDestinationSelected: select,
-                destinations: [
-                  for (final d in _activeDestinations)
-                    NavigationDestination(
-                      icon: Icon(d.$1),
-                      selectedIcon: Icon(d.$2),
-                      label: d.$3,
-                      tooltip: d.$4,
-                    ),
-                ],
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: AppPalette.of(context).line),
+                  ),
+                ),
+                child: NavigationBar(
+                  selectedIndex: shell.currentTab,
+                  onDestinationSelected: select,
+                  destinations: [
+                    for (final d in _activeDestinations)
+                      NavigationDestination(
+                        icon: Icon(d.$1),
+                        selectedIcon: Icon(d.$2),
+                        label: d.$3,
+                        tooltip: d.$4,
+                      ),
+                  ],
+                ),
               ),
         ),
       ),
@@ -615,7 +622,6 @@ class _BrandTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
         Image.asset(
@@ -633,7 +639,8 @@ class _BrandTitle extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.w800,
-              color: scheme.primary,
+              letterSpacing: -0.5,
+              color: AppPalette.of(context).ink,
             ),
           ),
         ),

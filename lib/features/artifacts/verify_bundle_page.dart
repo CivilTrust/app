@@ -328,40 +328,41 @@ class _ResultTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     final (icon, color, status) = switch (result.level) {
       VerificationLevel.valid => (
         Icons.check_circle,
-        const Color(0xff047857),
+        palette.signalText,
         'Hợp lệ',
       ),
       VerificationLevel.invalid => (
         Icons.cancel,
-        const Color(0xffb91c1c),
+        palette.alertText,
         'Không hợp lệ',
       ),
       VerificationLevel.present => (
         Icons.info,
-        const Color(0xff0369a1),
+        AppTone.info.fg(context),
         'Có dữ liệu',
       ),
       VerificationLevel.unavailable => (
         Icons.remove_circle_outline,
-        Colors.grey,
+        palette.muted,
         'Chưa có',
       ),
       VerificationLevel.notChecked => (
         Icons.help_outline,
-        const Color(0xffb45309),
+        AppTone.warning.fg(context),
         'Chưa kiểm tra',
       ),
       VerificationLevel.notConfigured => (
         Icons.settings_outlined,
-        const Color(0xffb45309),
+        AppTone.warning.fg(context),
         'Chưa cấu hình',
       ),
       VerificationLevel.unsupported => (
         Icons.report_outlined,
-        const Color(0xffb45309),
+        AppTone.warning.fg(context),
         'Chưa hỗ trợ',
       ),
     };

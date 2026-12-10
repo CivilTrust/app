@@ -1,5 +1,4 @@
 import 'package:civiltrust_app/app/civiltrust_app.dart';
-import 'package:civiltrust_app/core/models/party_role.dart';
 import 'package:civiltrust_app/features/identity/identity_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,10 +17,8 @@ void main() {
     await tester.pumpWidget(const CivilTrustApp());
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tester.ensureVisible(find.byType(DropdownButtonFormField<PartyRole>));
-    await tester.tap(find.byType(DropdownButtonFormField<PartyRole>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Bên B · Chuyển tiền').last);
+    await tester.ensureVisible(find.text('Bên B · Chuyển tiền'));
+    await tester.tap(find.text('Bên B · Chuyển tiền'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Hợp đồng đặt cọc'),

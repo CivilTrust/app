@@ -10,6 +10,7 @@ class TabBackController {
   bool handleBack() => onBack?.call() ?? false;
 }
 
+/// Z1 page heading: display title (24, tight tracking) and a body subtitle.
 class FlowHeader extends StatelessWidget {
   const FlowHeader({required this.title, required this.subtitle, super.key});
   final String title;
@@ -17,16 +18,16 @@ class FlowHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+    padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.lg),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(title, style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: AppSpacing.xs),
+        const SizedBox(height: AppSpacing.sm),
         Text(
           subtitle,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            color: AppPalette.of(context).body,
           ),
         ),
       ],
@@ -34,100 +35,93 @@ class FlowHeader extends StatelessWidget {
   );
 }
 
+/// Z1 flow stepper: "Bước x/n" + current label, then one bar per step.
 class FlowProgress extends StatelessWidget {
   const FlowProgress({required this.current, required this.labels, super.key});
   final int current;
   final List<String> labels;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      if (constraints.maxWidth < 620) {
-        final safeCurrent = current.clamp(0, labels.length - 1);
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final safeCurrent = current.clamp(0, labels.length - 1);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 620;
         return Semantics(
           label:
               'Bước ${safeCurrent + 1} trên ${labels.length}: ${labels[safeCurrent]}',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (!wide)
+                Row(
+                  children: [
+                    Text(
+                      'Bước ${safeCurrent + 1}/${labels.length}',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        labels[safeCurrent],
+                        textAlign: TextAlign.end,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: palette.muted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              if (!wide) const SizedBox(height: AppSpacing.sm),
               Row(
                 children: [
-                  Text(
-                    'Bước ${safeCurrent + 1}/${labels.length}',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      labels[safeCurrent],
-                      textAlign: TextAlign.end,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                  for (var i = 0; i < labels.length; i++) ...[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: i <= safeCurrent ? palette.ink : palette.line,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                          if (wide) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              labels[i],
+                              maxLines: 2,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: i == safeCurrent
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: i <= safeCurrent
+                                    ? palette.ink
+                                    : palette.muted,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ),
+                    if (i < labels.length - 1) const SizedBox(width: 4),
+                  ],
                 ],
-              ),
-              const SizedBox(height: 8),
-              LinearProgressIndicator(
-                value: (safeCurrent + 1) / labels.length,
-                minHeight: 7,
-                borderRadius: BorderRadius.circular(8),
               ),
             ],
           ),
         );
-      }
-      return Row(
-        children: [
-          for (var i = 0; i < labels.length; i++) ...[
-            Expanded(
-              child: Column(
-                children: [
-                  CircleAvatar(
-                    radius: 15,
-                    backgroundColor: i <= current
-                        ? Theme.of(context).colorScheme.primary
-                        : AppColors.border,
-                    foregroundColor: i <= current
-                        ? Colors.white
-                        : AppColors.inkMuted,
-                    child: i < current
-                        ? const Icon(Icons.check, size: 17)
-                        : Text(
-                            '${i + 1}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    labels[i],
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: i == current
-                          ? FontWeight.w700
-                          : FontWeight.normal,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (i < labels.length - 1)
-              Container(
-                width: constraints.maxWidth > 650 ? 35 : 10,
-                height: 2,
-                color: i < current
-                    ? Theme.of(context).colorScheme.primary
-                    : AppColors.border,
-              ),
-          ],
-        ],
-      );
-    },
-  );
+      },
+    );
+  }
 }
 
+/// Z1 card: r16, 1px line, title 17/600 with a 36px icon tile.
 class SectionCard extends StatelessWidget {
   const SectionCard({required this.child, this.title, this.icon, super.key});
   final Widget child;
@@ -135,37 +129,45 @@ class SectionCard extends StatelessWidget {
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: AppLayout.cardPadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (title != null) ...[
-            Row(
-              children: [
-                if (icon != null)
-                  Icon(
-                    icon,
-                    size: 19,
-                    color: Theme.of(context).colorScheme.primary,
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Card(
+      child: Padding(
+        padding: AppLayout.cardPadding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (title != null) ...[
+              Row(
+                children: [
+                  if (icon != null) ...[
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: palette.fill,
+                        borderRadius: AppRadius.medium,
+                      ),
+                      child: Icon(icon, size: 20, color: palette.ink),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                  ],
+                  Expanded(
+                    child: Text(
+                      title!,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                   ),
-                if (icon != null) const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    title!,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+            child,
           ],
-          child,
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class IdentitySummary extends StatelessWidget {
@@ -186,6 +188,7 @@ class IdentitySummary extends StatelessWidget {
     );
     final selfDeclared = identity['source'] == 'self-declared';
     final tone = selfDeclared ? AppTone.info : AppTone.mock;
+    final palette = AppPalette.of(context);
     final docLabel = switch (attributes['documentType']) {
       'ho-chieu' => 'Hộ chiếu',
       'cccd' => 'CCCD',
@@ -193,19 +196,24 @@ class IdentitySummary extends StatelessWidget {
     };
     final address = attributes['permanentAddress']?.toString() ?? '';
     final current = attributes['currentAddress']?.toString() ?? '';
+    final muted = TextStyle(color: palette.body, fontSize: 13, height: 1.45);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: tone.bg(context),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tone.bd(context)),
+        color: palette.fill,
+        borderRadius: AppRadius.card,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            backgroundColor: tone.bd(context),
-            child: Icon(Icons.person_outline, color: tone.fg(context)),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: AppRadius.medium,
+            ),
+            child: Icon(Icons.badge_outlined, color: palette.ink, size: 22),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -214,38 +222,51 @@ class IdentitySummary extends StatelessWidget {
               children: [
                 Text(
                   '$role · ${attributes['fullName'] ?? identity['displayName'] ?? ''}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
+                const SizedBox(height: 2),
                 Text(
                   '$docLabel: ${attributes['documentNumber'] ?? identity['documentNumberMasked'] ?? ''}',
+                  style: muted,
                 ),
                 if ((attributes['issuedDate'] ?? '').toString().isNotEmpty)
                   Text(
                     'Cấp ngày ${attributes['issuedDate']} · ${attributes['issuedBy'] ?? ''}',
+                    style: muted,
                   ),
-                Text('Ngày sinh: ${attributes['dateOfBirth'] ?? ''}'),
-                Text('Thường trú: $address'),
+                Text('Ngày sinh: ${attributes['dateOfBirth'] ?? ''}', style: muted),
+                Text('Thường trú: $address', style: muted),
                 if (current.isNotEmpty && current != address)
-                  Text('Nơi ở hiện tại: $current'),
-                const SizedBox(height: 4),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(tone.icon, size: 17, color: tone.fg(context)),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        selfDeclared
-                            ? 'THÔNG TIN TỰ KHAI — CHƯA XÁC MINH BẰNG CHIP CĂN CƯỚC'
-                            : 'DỮ LIỆU MÔ PHỎNG — CHƯA XÁC THỰC CHIP CCCD',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: tone.fg(context),
+                  Text('Nơi ở hiện tại: $current', style: muted),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tone.bg(context),
+                    borderRadius: AppRadius.medium,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(tone.icon, size: 16, color: tone.fg(context)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          selfDeclared
+                              ? 'THÔNG TIN TỰ KHAI — CHƯA XÁC MINH BẰNG CHIP CĂN CƯỚC'
+                              : 'DỮ LIỆU MÔ PHỎNG — CHƯA XÁC THỰC CHIP CCCD',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: tone.fg(context),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -257,6 +278,7 @@ class IdentitySummary extends StatelessWidget {
   }
 }
 
+/// Z1 notice: tinted block, r12, no outline.
 class TrustNotice extends StatelessWidget {
   const TrustNotice({
     required this.title,
@@ -277,22 +299,20 @@ class TrustNotice extends StatelessWidget {
       padding: AppLayout.compactPadding,
       decoration: BoxDecoration(
         color: tone.bg(context),
-        borderRadius: AppRadius.medium,
-        border: Border.all(color: tone.bd(context)),
+        borderRadius: AppRadius.large,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(tone.icon, size: 18, color: tone.fg(context)),
-          const SizedBox(width: AppSpacing.sm),
+          Icon(tone.icon, size: 20, color: tone.fg(context)),
+          const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     color: tone.fg(context),
                   ),
                 ),
@@ -300,7 +320,7 @@ class TrustNotice extends StatelessWidget {
                 Text(
                   message,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurface,
+                    color: AppPalette.of(context).body,
                   ),
                 ),
               ],
@@ -339,20 +359,16 @@ class StatusMessage extends StatelessWidget {
     child: Container(
       width: double.infinity,
       margin: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
+      padding: AppLayout.compactPadding,
       decoration: BoxDecoration(
         color: tone.bg(context),
-        borderRadius: AppRadius.medium,
-        border: Border.all(color: tone.bd(context)),
+        borderRadius: AppRadius.large,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(tone.icon, size: 18, color: tone.fg(context)),
-          const SizedBox(width: AppSpacing.sm),
+          Icon(tone.icon, size: 20, color: tone.fg(context)),
+          const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Text(
               message,

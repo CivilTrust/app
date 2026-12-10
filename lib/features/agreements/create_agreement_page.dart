@@ -716,64 +716,57 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
           children: [
             if (widget.onJoin != null)
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: widget.onJoin,
-                  icon: const Icon(Icons.qr_code_scanner, size: 18),
-                  label: const Text('Tham gia ký'),
+                child: _QuickTile(
+                  icon: Icons.qr_code_scanner,
+                  label: 'Tham gia ký',
+                  onTap: widget.onJoin!,
                 ),
               ),
             if (widget.onJoin != null && widget.onRecords != null)
               const SizedBox(width: AppSpacing.sm),
             if (widget.onRecords != null)
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: widget.onRecords,
-                  icon: const Icon(Icons.folder_outlined, size: 18),
-                  label: const Text('Hồ sơ'),
+                child: _QuickTile(
+                  icon: Icons.folder_outlined,
+                  label: 'Hồ sơ',
+                  onTap: widget.onRecords!,
                 ),
               ),
             if (widget.onVerify != null) ...[
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: widget.onVerify,
-                  icon: const Icon(Icons.verified_outlined, size: 18),
-                  label: const Text('Kiểm chứng'),
+                child: _QuickTile(
+                  icon: Icons.verified_outlined,
+                  label: 'Kiểm chứng',
+                  onTap: widget.onVerify!,
                 ),
               ),
             ],
           ],
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.xl),
       ],
       if (widget.onPrepared != null) ...[
-        DropdownButtonFormField<PartyRole>(
-          isExpanded: true,
-          initialValue: creatorRole,
-          decoration: const InputDecoration(
-            labelText: 'Vai trò của tôi trong hợp đồng',
-          ),
-          items: [
-            for (final role in PartyRole.values)
-              DropdownMenuItem(
-                value: role,
-                child: Text(
-                  '${role.label} · ${role == PartyRole.partyA ? 'Nhận tiền' : 'Chuyển tiền'}',
-                ),
-              ),
-          ],
-          onChanged: (role) {
-            if (role != null) {
-              setState(() {
-                creatorRole = role;
-                identityA = null;
-                profileA = null;
-              });
-            }
-          },
+        Text(
+          'Vai trò của tôi trong hợp đồng',
+          style: Theme.of(context).textTheme.titleSmall,
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
+        _RoleSegmented(
+          value: creatorRole,
+          onChanged: (role) => setState(() {
+            creatorRole = role;
+            identityA = null;
+            profileA = null;
+          }),
+        ),
+        const SizedBox(height: AppSpacing.xl),
       ],
+      Text(
+        'Chọn mẫu hợp đồng',
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      const SizedBox(height: AppSpacing.md),
       for (final template in ContractTemplateService.templates) ...[
         _TemplateCard(
           template: template,
@@ -1043,12 +1036,12 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
           decoration: BoxDecoration(
             color: Theme.of(context).brightness == Brightness.dark
                 ? AppDarkColors.paper
-                : const Color(0xfffffdf7),
+                : AppColors.fill,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: Theme.of(context).brightness == Brightness.dark
                   ? AppDarkColors.border
-                  : const Color(0xffe7dfcc),
+                  : AppColors.line,
             ),
           ),
           child: SingleChildScrollView(
@@ -1334,63 +1327,176 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
   );
 }
 
+class _QuickTile extends StatelessWidget {
+  const _QuickTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Material(
+      color: palette.fill,
+      borderRadius: AppRadius.card,
+      child: InkWell(
+        borderRadius: AppRadius.card,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 76),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: AppSpacing.md,
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 22, color: palette.ink),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: palette.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Z1 two-option segmented control for the creator's party role.
+class _RoleSegmented extends StatelessWidget {
+  const _RoleSegmented({required this.value, required this.onChanged});
+  final PartyRole value;
+  final ValueChanged<PartyRole> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: palette.fill,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Row(
+        children: [
+          for (final role in PartyRole.values)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: role == value,
+                child: Material(
+                  color: role == value ? palette.surface : Colors.transparent,
+                  elevation: role == value ? 1 : 0,
+                  shadowColor: Colors.black26,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    onTap: () => onChanged(role),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            '${role.label} · ${role == PartyRole.partyA ? 'Nhận tiền' : 'Chuyển tiền'}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: role == value
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: role == value ? palette.ink : palette.body,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _TemplateCard extends StatelessWidget {
   const _TemplateCard({required this.template, required this.onTap});
   final ContractTemplate template;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: InkWell(
-      borderRadius: AppRadius.large,
-      onTap: onTap,
-      child: Padding(
-        padding: AppLayout.cardPadding,
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: AppColors.accentContainer,
-                borderRadius: AppRadius.medium,
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: AppLayout.cardPadding,
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: palette.signalTint,
+                  borderRadius: AppRadius.large,
+                ),
+                child: Icon(
+                  switch (template.kind) {
+                    ContractKind.loan => Icons.payments_outlined,
+                    ContractKind.lease => Icons.home_work_outlined,
+                    ContractKind.settlement => Icons.task_alt_outlined,
+                    ContractKind.deposit => Icons.handshake_outlined,
+                  },
+                  color: palette.ink,
+                  size: 24,
+                ),
               ),
-              child: Icon(
-                switch (template.kind) {
-                  ContractKind.loan => Icons.payments_outlined,
-                  ContractKind.lease => Icons.home_work_outlined,
-                  ContractKind.settlement => Icons.task_alt_outlined,
-                  ContractKind.deposit => Icons.handshake_outlined,
-                },
-                color: AppColors.accent,
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    template.title,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    template.subtitle,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      template.title,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Text(
+                      template.subtitle,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: palette.body,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const Icon(Icons.arrow_forward_ios, size: 18),
-          ],
+              const SizedBox(width: AppSpacing.sm),
+              Icon(Icons.arrow_forward, size: 20, color: palette.ink),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _StatusLine extends StatelessWidget {
@@ -1403,7 +1509,9 @@ class _StatusLine extends StatelessWidget {
     contentPadding: EdgeInsets.zero,
     leading: Icon(
       done ? Icons.check_circle : Icons.radio_button_unchecked,
-      color: done ? const Color(0xff059669) : Colors.grey,
+      color: done
+          ? AppPalette.of(context).signalText
+          : AppPalette.of(context).muted,
     ),
     title: Text(text),
   );

@@ -34,17 +34,16 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(
       color: tone.bg(context),
-      borderRadius: BorderRadius.circular(999),
-      border: Border.all(color: tone.bd(context)),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
     ),
     child: Text(
       label,
       style: TextStyle(
         fontSize: 12,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
         color: tone.fg(context),
       ),
     ),
@@ -70,16 +69,20 @@ class EmptyState extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
     child: Column(
       children: [
-        Icon(
-          icon,
-          size: 44,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        Container(
+          width: 64,
+          height: 64,
+          decoration: BoxDecoration(
+            color: AppPalette.of(context).fill,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 30, color: AppPalette.of(context).ink),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 14),
         Text(
           title,
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleMedium,
+          style: Theme.of(context).textTheme.titleLarge,
         ),
         if (message != null) ...[
           const SizedBox(height: 6),
@@ -132,11 +135,8 @@ class _TimelineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final color = entry.done
-        ? AppTone.success.fg(context)
-        : entry.current
-        ? scheme.primary
-        : scheme.outline;
+    final palette = AppPalette.of(context);
+    final color = entry.done || entry.current ? palette.signal : palette.line;
     final state = entry.done
         ? 'đã xong'
         : entry.current
@@ -159,15 +159,18 @@ class _TimelineRow extends StatelessWidget {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: entry.done ? color : scheme.surface,
-                      border: Border.all(color: color, width: 2),
+                      border: Border.all(
+                        color: entry.current ? palette.signalTint : color,
+                        width: entry.current ? 4 : 2,
+                      ),
                     ),
                     child: entry.done
-                        ? const Icon(Icons.check, size: 14, color: Colors.white)
+                        ? const Icon(Icons.check, size: 14, color: AppColors.ink)
                         : entry.current
                         ? Center(
                             child: Container(
-                              width: 8,
-                              height: 8,
+                              width: 10,
+                              height: 10,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: color,
@@ -180,9 +183,7 @@ class _TimelineRow extends StatelessWidget {
                     Expanded(
                       child: Container(
                         width: 2,
-                        color: entry.done
-                            ? AppTone.success.bd(context)
-                            : scheme.outline,
+                        color: entry.done ? palette.signal : palette.line,
                       ),
                     ),
                 ],
@@ -266,7 +267,10 @@ Future<bool> confirmIrreversible(
     ),
     FilledButton(
       style: destructive
-          ? FilledButton.styleFrom(backgroundColor: AppTone.danger.foreground)
+          ? FilledButton.styleFrom(
+              backgroundColor: AppColors.alert,
+              foregroundColor: AppColors.ink,
+            )
           : null,
       onPressed: () => Navigator.pop(ctx, true),
       child: Text(confirmLabel),
@@ -285,7 +289,7 @@ Future<bool> confirmIrreversible(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(title, style: Theme.of(ctx).textTheme.titleLarge),
+                Text(title, style: Theme.of(ctx).textTheme.headlineSmall),
                 const SizedBox(height: 12),
                 body,
                 const SizedBox(height: 16),
