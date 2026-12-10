@@ -18,6 +18,26 @@ enum WorkflowAction {
 class WorkflowRules {
   static const profile = 'creator-independent/1';
   static const payerProfile = 'payer-proposal/1';
+  static const disputeCooldown = Duration(minutes: 10);
+
+  /// Returns how long Party B must still wait before escalating an unconfirmed
+  /// transfer (`escalateUnconfirmed`), or [Duration.zero] once 10 minutes have
+  /// passed since [reportTransfer].
+  static Duration remainingDisputeCooldown(
+    SigningSession session, {
+    DateTime? transferReportedAt,
+    DateTime? now,
+  }) {
+    final reported =
+        transferReportedAt ??
+        DateTime.tryParse(session.transfer?['reportedAt']?.toString() ?? '');
+    if (reported == null) return disputeCooldown;
+    final elapsed = (now ?? DateTime.now()).toUtc().difference(
+      reported.toUtc(),
+    );
+    if (elapsed >= disputeCooldown) return Duration.zero;
+    return disputeCooldown - elapsed;
+  }
   static bool isPayerProposal(AgreementDraft draft) =>
       draft.fields['workflowProfile'] == payerProfile;
   static bool supports(AgreementDraft draft) =>

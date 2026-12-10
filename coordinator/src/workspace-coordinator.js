@@ -88,7 +88,8 @@ export function createWorkspaceCoordinator({store, legacy, allowedOrigins = null
       const keys = {[row.creatorRole]:row.ownerKey, [row.creatorRole === 'partyA' ? 'partyB' : 'partyA']:row.participantKey};
       if (!route && request.method === 'GET') return reply(200,{data:{id,creatorRole:row.creatorRole,role,phase:row.phase,version:row.version,
         finalized:row.finalized,expiresAt:row.expiresAt,encryptedPayload:row.encryptedPayload,keys,
-        frozenDigest:row.frozenDigest,artifactReady:!!row.encryptedArtifact,workflowProfile:row.workflowProfile,signedArtifactReady:!!row.signedArtifact}});
+        frozenDigest:row.frozenDigest,artifactReady:!!row.encryptedArtifact,workflowProfile:row.workflowProfile,signedArtifactReady:!!row.signedArtifact,
+        transferReportedAt:row.transferReportedAt ?? null}});
       if (route === 'artifact' && request.method === 'GET') {
         const artifact=row.encryptedArtifact || row.signedArtifact;
         return artifact ? reply(200,{data:{encryptedArtifact:artifact}}) : reply(404,{error:'Artifact not published'});
@@ -115,6 +116,7 @@ export function createWorkspaceCoordinator({store, legacy, allowedOrigins = null
         if(row.workflowProfile===payerProfile && packet.action==='reportTransfer' && !row.signedArtifact)return reply(409,{error:'Save original signed artifact before reporting transfer'});
         if(packet.action==='reportIssue' && row.paymentIssue)return reply(409,{error:'Payment issue already recorded'});
         if(packet.action==='reportTransfer' && row.phase==='paymentPending' && (row.transferResubmits||0)>=3)return reply(409,{error:'Transfer resubmit limit reached'});
+        if(packet.action==='escalateUnconfirmed' && (!row.transferReportedAt || now()-row.transferReportedAt < 10*60*1000))return reply(409,{error:'Please wait 10 minutes after reporting transfer before opening a dispute'});
         if(packet.action==='requestCancel' && (row.cancelCount||0)>=4)return reply(409,{error:'Cancel request limit reached'});
         const prevPhase = row.phase;
         row.phase = next(row.phase,role,row.creatorRole,packet.action,row.workflowProfile===payerProfile,{
@@ -122,6 +124,7 @@ export function createWorkspaceCoordinator({store, legacy, allowedOrigins = null
           cancelBy: row.cancelBy,
           preCancelPhase: row.preCancelPhase,
         });
+        if(packet.action==='reportTransfer' && !row.transferReportedAt)row.transferReportedAt=now();
         if(packet.action==='reportIssue')row.paymentIssue=true;
         if(packet.action==='reportTransfer' && prevPhase==='paymentPending'){row.paymentIssue=false;row.transferResubmits=(row.transferResubmits||0)+1;}
         if(packet.action==='requestCancel'){row.preCancelPhase=prevPhase;row.cancelBy=role;row.cancelCount=(row.cancelCount||0)+1;}

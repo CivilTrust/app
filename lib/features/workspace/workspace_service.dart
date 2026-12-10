@@ -184,6 +184,11 @@ class WorkspaceService {
             local['proposalTermsHash'] ??
             proposalTermsDigest(snapshot.session.draft),
       'signedArtifactReady': snapshot.signedArtifactReady,
+      if (snapshot.transferReportedAt != null ||
+          local['transferReportedAt'] != null)
+        'transferReportedAt':
+            snapshot.transferReportedAt?.toUtc().toIso8601String() ??
+            local['transferReportedAt'],
     });
   }
 
@@ -311,6 +316,20 @@ class WorkspaceService {
       throw StateError(
         'Lưu/công bố bản hợp đồng đã ký trước khi báo chuyển tiền.',
       );
+    }
+    if (action == WorkflowAction.escalateUnconfirmed) {
+      final remaining = WorkflowRules.remainingDisputeCooldown(
+        current,
+        transferReportedAt: DateTime.tryParse(
+          local['transferReportedAt']?.toString() ?? '',
+        ),
+      );
+      if (remaining > Duration.zero) {
+        final mins = remaining.inMinutes + 1;
+        throw StateError(
+          'Vui lòng chờ thêm $mins phút (đủ 10 phút sau khi báo chuyển) để mở đối soát.',
+        );
+      }
     }
     Map<String, String> identityFields = {};
     if (payerProposal && action == WorkflowAction.approve) {
@@ -453,6 +472,13 @@ class WorkspaceService {
     );
     await validator.validate(next);
     await _mutate(local, next, action.name);
+    if (action == WorkflowAction.reportTransfer &&
+        record(id)['transferReportedAt'] == null) {
+      await vault.put(id, {
+        ...record(id),
+        'transferReportedAt': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
     return record(id);
   }
 

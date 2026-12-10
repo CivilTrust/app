@@ -238,16 +238,21 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
     received = false;
     loadBank();
     message = 'Đã lưu và gửi thao tác cho bên kia.';
-    if (WorkflowRules.isPayerProposal(session.draft) &&
-        session.partyA != null &&
-        session.partyB != null) {
+    if (action == WorkflowAction.reportTransfer ||
+        action == WorkflowAction.escalateUnconfirmed ||
+        (WorkflowRules.isPayerProposal(session.draft) &&
+            session.partyA != null &&
+            session.partyB != null)) {
       try {
         if (action == WorkflowAction.confirmReceived) {
           await artifacts.finalize(widget.localId);
+        } else if (action == WorkflowAction.reportTransfer ||
+            action == WorkflowAction.escalateUnconfirmed) {
+          await artifacts.saveDisputeEvidence(widget.localId);
         } else {
           await artifacts.savePayerStage(widget.localId);
         }
-        message = 'Đã đồng bộ thao tác và lưu gói hồ sơ. PDF hợp đồng nguyên bản không đổi; thanh toán là ghi nhận riêng.';
+        message = 'Đã đồng bộ thao tác, đóng gói ZIP và gửi Notary (nếu bật).';
         attachment = null;
         transferDeclared = false;
         attachmentReviewed = false;
@@ -917,12 +922,27 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
           ],
           if (allows(WorkflowAction.escalateUnconfirmed)) ...[
             const SizedBox(height: AppSpacing.sm),
-            OutlinedButton.icon(
-              onPressed: busy
-                  ? null
-                  : () => confirmAndAct(WorkflowAction.escalateUnconfirmed),
-              icon: const Icon(Icons.report_problem_outlined),
-              label: const Text('Báo A chưa xác nhận & khóa bằng chứng'),
+            Builder(
+              builder: (context) {
+                final cooldown = WorkflowRules.remainingDisputeCooldown(
+                  current,
+                  transferReportedAt: DateTime.tryParse(
+                    local['transferReportedAt']?.toString() ?? '',
+                  ),
+                );
+                final waiting = cooldown > Duration.zero;
+                return OutlinedButton.icon(
+                  onPressed: busy || waiting
+                      ? null
+                      : () => confirmAndAct(WorkflowAction.escalateUnconfirmed),
+                  icon: const Icon(Icons.report_problem_outlined),
+                  label: Text(
+                    waiting
+                        ? 'Mở đối soát sau ${cooldown.inMinutes + 1} phút (chờ A xác nhận)'
+                        : 'Báo A chưa xác nhận & khóa bằng chứng',
+                  ),
+                );
+              },
             ),
           ],
           if (payerProposal && current.transfer != null) ...[

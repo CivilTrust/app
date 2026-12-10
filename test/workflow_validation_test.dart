@@ -206,4 +206,35 @@ void main() {
       );
     },
   );
+
+  test('enforces 10-minute cooldown before B can escalate unconfirmed transfer', () async {
+    final session = await workflowFixture(PartyRole.partyA);
+    final t0 = DateTime.utc(2026, 12, 11, 1, 0);
+
+    // Unknown transfer timestamp stays locked for full 10-minute cooldown.
+    expect(
+      WorkflowRules.remainingDisputeCooldown(session, now: t0),
+      const Duration(minutes: 10),
+    );
+
+    // 4 minutes after transfer -> 6 minutes remaining.
+    expect(
+      WorkflowRules.remainingDisputeCooldown(
+        session,
+        transferReportedAt: t0,
+        now: t0.add(const Duration(minutes: 4)),
+      ),
+      const Duration(minutes: 6),
+    );
+
+    // At 10 minutes -> unlocked (Duration.zero).
+    expect(
+      WorkflowRules.remainingDisputeCooldown(
+        session,
+        transferReportedAt: t0,
+        now: t0.add(const Duration(minutes: 10)),
+      ),
+      Duration.zero,
+    );
+  });
 }
