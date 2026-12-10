@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:civiltrust_app/core/crypto/hash_service.dart';
 import 'package:civiltrust_app/core/encoding/encoding_utils.dart';
 import 'package:civiltrust_app/core/models/agreement.dart';
@@ -7,6 +9,7 @@ import 'package:civiltrust_app/core/models/party_role.dart';
 import 'package:civiltrust_app/features/identity/identity_context.dart';
 import 'package:civiltrust_app/features/identity/mock_identity_reader.dart';
 import 'package:civiltrust_app/features/payment/payment_details.dart';
+import 'package:civiltrust_app/features/workspace/payer_proposal.dart';
 import 'package:civiltrust_app/features/signing/mock_party_signer.dart';
 import 'package:civiltrust_app/features/signing/session_validator.dart';
 import 'package:civiltrust_app/features/signing/signing_context.dart';
@@ -18,33 +21,61 @@ import 'package:flutter_test/flutter_test.dart';
 Future<SigningSession> workflowFixture(
   PartyRole creator, {
   bool paid = true,
+  bool payerProposal = false,
+  Map<PartyRole, WorkflowKey>? outKeys,
 }) async {
   final ceremony = createIdentityNonce();
   const id = 'synthetic-workflow';
-  final draft = AgreementDraft(
+  final rawA = payerProposal
+      ? await MockIdentityReader().read(role: PartyRole.partyA.name)
+      : null;
+  final baseFields = {
+    'workflowProfile': payerProposal
+        ? WorkflowRules.payerProfile
+        : WorkflowRules.profile,
+    'creatorRole': creator.name,
+    'payerRole': 'partyB',
+    'payeeRole': 'partyA',
+    'revision': '1',
+    'identityCeremonyId': ceremony,
+    'signingProtocol': SigningContext.protocol,
+    'bankBin': '970436',
+    'accountNumber': '000000000001',
+    'accountName': 'SYNTHETIC',
+    'paymentQrProfile': PaymentDetails.profile,
+    'paymentPurpose': PaymentDetails.purposeFor(id),
+    if (rawA != null) ...{
+      'partyAIdentityCommitment': rawA.identityCommitment,
+      'partyAIdentitySummary': 'Synthetic A',
+    },
+  };
+  var draft = AgreementDraft(
     id: id,
     title: 'Synthetic',
     terms: 'Synthetic terms',
     amountVnd: 100000,
     createdAt: DateTime.now().toUtc(),
-    fields: {
-      'workflowProfile': WorkflowRules.profile,
-      'creatorRole': creator.name,
-      'payerRole': 'partyB',
-      'payeeRole': 'partyA',
-      'revision': '1',
-      'identityCeremonyId': ceremony,
-      'signingProtocol': SigningContext.protocol,
-      'bankBin': '970436',
-      'accountNumber': '000000000001',
-      'accountName': 'SYNTHETIC',
-      'paymentQrProfile': PaymentDetails.profile,
-      'paymentPurpose': PaymentDetails.purposeFor(id),
-    },
+    fields: baseFields,
   );
+  if (payerProposal) {
+    draft = AgreementDraft(
+      id: draft.id,
+      title: draft.title,
+      terms: draft.terms,
+      amountVnd: draft.amountVnd,
+      createdAt: draft.createdAt,
+      fields: {
+        ...draft.fields,
+        'proposalDigest': proposalTermsDigest(draft),
+      },
+    );
+  }
   final keys = {
     for (final role in PartyRole.values) role: await WorkflowKey.create(),
   };
+  if (outKeys != null) {
+    outKeys.addAll(keys);
+  }
   var session = SigningSession(draft: draft, state: AgreementState.draft);
   session = await WorkflowEngine.apply(
     session,
@@ -52,7 +83,8 @@ Future<SigningSession> workflowFixture(
     keys[PartyRole.partyA]!,
     WorkflowAction.approve,
   );
-  for (final role in [creator, creator.other]) {
+  final first = WorkflowRules.firstSigner(draft);
+  for (final role in [first, first.other]) {
     final raw = await MockIdentityReader().read(role: role.name);
     final identity = IdentityEvidence(
       source: 'mock',
@@ -311,4 +343,142 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test(
+    'escalateUnconfirmed never auto-triggers and requires mandatory transfer proof',
+    () async {
+      final pdfBytes = utf8.encode('%PDF-1.4\nTransfer proof fixture');
+
+      // Case 1 (creator-independent/1): reportTransfer without attachment -> stays awaitingReceipt.
+      final creatorKeys = <PartyRole, WorkflowKey>{};
+      final creatorBase = await workflowFixture(
+        PartyRole.partyB,
+        paid: false,
+        outKeys: creatorKeys,
+      );
+      final creatorReported = await WorkflowEngine.apply(
+        creatorBase,
+        PartyRole.partyB,
+        creatorKeys[PartyRole.partyB]!,
+        WorkflowAction.reportTransfer,
+      );
+      expect(creatorReported.state, AgreementState.awaitingReceipt);
+      await validator.validate(creatorReported, requirePartyB: true);
+
+      // Escalating without transfer proof is rejected by validator.
+      final disputedWithoutProof = await WorkflowEngine.apply(
+        creatorReported,
+        PartyRole.partyB,
+        creatorKeys[PartyRole.partyB]!,
+        WorkflowAction.escalateUnconfirmed,
+        response: const {
+          'action': 'escalateUnconfirmed',
+          'by': 'partyB',
+          'note': 'Da chuyen khoan qua 10 phut',
+        },
+      );
+      await expectLater(
+        validator.validate(disputedWithoutProof, requirePartyB: true),
+        throwsFormatException,
+      );
+
+      // Supplying mandatory proof during escalateUnconfirmed passes validation.
+      final disputedWithNewProof = await WorkflowEngine.apply(
+        creatorReported,
+        PartyRole.partyB,
+        creatorKeys[PartyRole.partyB]!,
+        WorkflowAction.escalateUnconfirmed,
+        response: const {
+          'action': 'escalateUnconfirmed',
+          'by': 'partyB',
+          'note': 'FT260123456',
+        },
+        transfer: TransferEvidence.create(
+          agreementId: creatorBase.draft.id,
+          reference: 'FT260123456',
+          bytes: pdfBytes,
+        ),
+      );
+      expect(disputedWithNewProof.state, AgreementState.paymentDisputed);
+      await validator.validate(disputedWithNewProof, requirePartyB: true);
+
+      // Case 2 (payer-proposal/1): no proof at reportTransfer -> must attach at escalateUnconfirmed.
+      final payerKeys = <PartyRole, WorkflowKey>{};
+      final payerBase = await workflowFixture(
+        PartyRole.partyB,
+        paid: false,
+        payerProposal: true,
+        outKeys: payerKeys,
+      );
+      final payerNoProofReported = await WorkflowEngine.apply(
+        payerBase,
+        PartyRole.partyB,
+        payerKeys[PartyRole.partyB]!,
+        WorkflowAction.reportTransfer,
+        transfer: TransferEvidence.create(
+          agreementId: payerBase.draft.id,
+          reference: 'CT-REF-1',
+        ),
+      );
+      final payerDisputedNoProof = await WorkflowEngine.apply(
+        payerNoProofReported,
+        PartyRole.partyB,
+        payerKeys[PartyRole.partyB]!,
+        WorkflowAction.escalateUnconfirmed,
+        response: const {
+          'action': 'escalateUnconfirmed',
+          'by': 'partyB',
+          'note': 'Da chuyen khoan qua 10 phut',
+        },
+      );
+      await expectLater(
+        validator.validate(payerDisputedNoProof, requirePartyB: true),
+        throwsFormatException,
+      );
+      final payerDisputedAddedProof = await WorkflowEngine.apply(
+        payerNoProofReported,
+        PartyRole.partyB,
+        payerKeys[PartyRole.partyB]!,
+        WorkflowAction.escalateUnconfirmed,
+        response: const {
+          'action': 'escalateUnconfirmed',
+          'by': 'partyB',
+          'note': 'FT260123458',
+        },
+        transfer: TransferEvidence.create(
+          agreementId: payerBase.draft.id,
+          reference: 'FT260123458',
+          bytes: pdfBytes,
+        ),
+      );
+      expect(payerDisputedAddedProof.state, AgreementState.paymentDisputed);
+      await validator.validate(payerDisputedAddedProof, requirePartyB: true);
+
+      // Case 3 (payer-proposal/1): proof already attached during reportTransfer satisfies escalateUnconfirmed.
+      final proofAtReport = await WorkflowEngine.apply(
+        payerBase,
+        PartyRole.partyB,
+        payerKeys[PartyRole.partyB]!,
+        WorkflowAction.reportTransfer,
+        transfer: TransferEvidence.create(
+          agreementId: payerBase.draft.id,
+          reference: 'FT260123457',
+          bytes: pdfBytes,
+        ),
+      );
+      final disputedReusingProof = await WorkflowEngine.apply(
+        proofAtReport,
+        PartyRole.partyB,
+        payerKeys[PartyRole.partyB]!,
+        WorkflowAction.escalateUnconfirmed,
+        response: const {
+          'action': 'escalateUnconfirmed',
+          'by': 'partyB',
+          'note': 'Van chua thay A xac nhan',
+        },
+      );
+      expect(disputedReusingProof.state, AgreementState.paymentDisputed);
+      await validator.validate(disputedReusingProof, requirePartyB: true);
+    },
+  );
 }

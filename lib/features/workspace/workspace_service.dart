@@ -330,6 +330,11 @@ class WorkspaceService {
           'Vui lòng chờ thêm $mins phút (đủ 10 phút sau khi báo chuyển) để mở đối soát.',
         );
       }
+      if (attachment == null && current.transfer?['attachment'] == null) {
+        throw StateError(
+          'Cần tải lên ảnh/PDF chứng từ chuyển khoản để mở đối soát.',
+        );
+      }
     }
     if (action == WorkflowAction.abandon) {
       final remaining = WorkflowRules.remainingAbandonCooldown(
@@ -461,10 +466,15 @@ class WorkspaceService {
       action,
       signature: signature,
       paymentReference: paymentReference,
-      transfer: payerProposal && action == WorkflowAction.reportTransfer
+      transfer:
+          ((payerProposal && action == WorkflowAction.reportTransfer) ||
+              (action == WorkflowAction.escalateUnconfirmed &&
+                  attachment != null))
           ? TransferEvidence.create(
               agreementId: current.draft.id,
-              reference: paymentReference ?? '',
+              reference: paymentReference?.trim().isNotEmpty == true
+                  ? paymentReference!
+                  : (responseNote?.trim() ?? ''),
               bytes: attachment,
             )
           : null,

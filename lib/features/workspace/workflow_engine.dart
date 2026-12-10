@@ -75,6 +75,11 @@ class WorkflowEngine {
           ? hash.canonicalObjectHash(payment!.toJson())
           : action == WorkflowAction.reportTransfer && transfer != null
           ? hash.canonicalObjectHash(transfer)
+          : action == WorkflowAction.escalateUnconfirmed && transfer != null
+          ? hash.canonicalObjectHash({
+              'response': recordedResponse,
+              'transfer': transfer,
+            })
           : recordedResponse != null
           ? hash.canonicalObjectHash(recordedResponse)
           : '',

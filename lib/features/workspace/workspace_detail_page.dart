@@ -34,7 +34,6 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'workspace_artifacts.dart';
 import 'workspace_service.dart';
 import 'payer_proposal.dart';
-import '../legal/legal_pages.dart';
 
 class WorkspaceDetailPage extends StatefulWidget {
   const WorkspaceDetailPage({
@@ -493,6 +492,38 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
     ];
   }
 
+  List<Widget> _attachmentPreview() {
+    if (attachment == null) return const [];
+    return [
+      if (TransferEvidence.mime(attachment!).startsWith('image/'))
+        Image.memory(
+          attachment!,
+          height: 180,
+          errorBuilder: (_, error, stack) => const Text(
+            'Ảnh không xem trước được; hãy bỏ tệp hoặc chọn ảnh khác.',
+          ),
+        )
+      else
+        const Text(
+          'Đã chọn PDF. Hãy kiểm tra và che dữ liệu nhạy cảm trước khi gửi.',
+        ),
+      TextButton(
+        onPressed: () => setState(() {
+          attachment = null;
+          attachmentReviewed = false;
+        }),
+        child: const Text('Bỏ chứng từ'),
+      ),
+      CheckboxListTile(
+        value: attachmentReviewed,
+        onChanged: (v) => setState(() => attachmentReviewed = v ?? false),
+        title: const Text(
+          'Tôi đã kiểm tra tệp và loại bỏ thông tin nhạy cảm không cần thiết. Tệp sẽ được chia sẻ mã hóa với A.',
+        ),
+      ),
+    ];
+  }
+
   Future<void> readRecipient() => run(() async {
     final value = await identity.identify(
       context: IdentityContext.create(
@@ -890,35 +921,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
               onPressed: busy ? null : pickAttachment,
               child: const Text('Chọn chứng từ PNG/JPEG/PDF, tối đa 1 MiB'),
             ),
-            if (attachment != null) ...[
-              if (TransferEvidence.mime(attachment!).startsWith('image/'))
-                Image.memory(
-                  attachment!,
-                  height: 180,
-                  errorBuilder: (_, error, stack) => const Text(
-                    'Ảnh không xem trước được; hãy bỏ tệp hoặc chọn ảnh khác.',
-                  ),
-                )
-              else
-                const Text(
-                  'Đã chọn PDF. Hãy kiểm tra và che dữ liệu nhạy cảm trước khi gửi.',
-                ),
-              TextButton(
-                onPressed: () => setState(() {
-                  attachment = null;
-                  attachmentReviewed = false;
-                }),
-                child: const Text('Bỏ chứng từ'),
-              ),
-              CheckboxListTile(
-                value: attachmentReviewed,
-                onChanged: (v) =>
-                    setState(() => attachmentReviewed = v ?? false),
-                title: const Text(
-                  'Tôi đã kiểm tra tệp và loại bỏ thông tin nhạy cảm không cần thiết. Tệp sẽ được chia sẻ mã hóa với A.',
-                ),
-              ),
-            ],
+            ..._attachmentPreview(),
             CheckboxListTile(
               value: transferDeclared,
               onChanged: (v) => setState(() => transferDeclared = v ?? false),
@@ -951,6 +954,9 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                   ),
                 );
                 final waiting = cooldown > Duration.zero;
+                final hasProof =
+                    (attachment != null && attachmentReviewed) ||
+                    current.transfer?['attachment'] != null;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -964,9 +970,28 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                         ),
                       ),
                       const SizedBox(height: AppSpacing.xs),
+                      if (current.transfer?['attachment'] != null &&
+                          attachment == null)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: AppSpacing.xs),
+                          child: Text(
+                            'Đã có chứng từ từ lúc báo chuyển (bạn có thể chọn tệp mới để thay thế).',
+                          ),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: busy ? null : pickAttachment,
+                        icon: const Icon(Icons.upload_file),
+                        label: Text(
+                          current.transfer?['attachment'] != null
+                              ? 'Thay chứng từ PNG/JPEG/PDF (tối đa 1 MiB)'
+                              : 'Tải lên chứng từ chuyển khoản PNG/JPEG/PDF (bắt buộc)',
+                        ),
+                      ),
+                      ..._attachmentPreview(),
+                      const SizedBox(height: AppSpacing.xs),
                     ],
                     OutlinedButton.icon(
-                      onPressed: busy || waiting
+                      onPressed: busy || waiting || !hasProof
                           ? null
                           : () => confirmAndAct(
                               WorkflowAction.escalateUnconfirmed,
