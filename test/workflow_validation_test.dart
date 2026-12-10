@@ -2,6 +2,7 @@ import 'package:civiltrust_app/core/crypto/hash_service.dart';
 import 'package:civiltrust_app/core/encoding/encoding_utils.dart';
 import 'package:civiltrust_app/core/models/agreement.dart';
 import 'package:civiltrust_app/core/models/identity_evidence.dart';
+import 'package:civiltrust_app/core/models/identity_profile.dart';
 import 'package:civiltrust_app/core/models/party_role.dart';
 import 'package:civiltrust_app/features/identity/identity_context.dart';
 import 'package:civiltrust_app/features/identity/mock_identity_reader.dart';
@@ -144,6 +145,64 @@ void main() {
           session.copyWith(events: session.events.reversed.toList()),
         ),
         throwsA(anything),
+      );
+    },
+  );
+
+  test(
+    'B can escalate unconfirmed transfer to paymentDisputed and A cannot cancel',
+    () {
+      expect(
+        WorkflowRules.next(
+          AgreementState.paymentPending,
+          PartyRole.partyB,
+          PartyRole.partyA,
+          WorkflowAction.escalateUnconfirmed,
+        ),
+        AgreementState.paymentDisputed,
+      );
+      expect(
+        () => WorkflowRules.next(
+          AgreementState.paymentDisputed,
+          PartyRole.partyA,
+          PartyRole.partyA,
+          WorkflowAction.requestCancel,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        WorkflowRules.next(
+          AgreementState.paymentDisputed,
+          PartyRole.partyA,
+          PartyRole.partyA,
+          WorkflowAction.confirmReceived,
+        ),
+        AgreementState.paymentConfirmed,
+      );
+    },
+  );
+
+  test(
+    'rejects self-contracting when Party A and Party B share the same card tag',
+    () {
+      final tag1 = ceremonyPartyCardTag('ceremony-1', '001095000001');
+      final tag2 = ceremonyPartyCardTag('ceremony-1', '001095000001');
+      final otherAgreementTag = ceremonyPartyCardTag('ceremony-2', '001095000001');
+      expect(tag1, tag2);
+      expect(tag1, isNot(otherAgreementTag));
+      expect(
+        hasSamePartyCardTag(
+          {'attributes': {'partyCardTag': tag1}},
+          {'attributes': {'partyCardTag': tag2}},
+        ),
+        isTrue,
+      );
+      expect(
+        hasSamePartyCardTag(
+          {'attributes': {'partyCardTag': tag1}},
+          {'attributes': {'partyCardTag': otherAgreementTag}},
+        ),
+        isFalse,
       );
     },
   );

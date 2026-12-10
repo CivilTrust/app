@@ -324,6 +324,15 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
         'Gửi phản hồi',
         true,
       ),
+      WorkflowAction.escalateUnconfirmed => (
+        'Báo Bên A chưa xác nhận?',
+        [
+          'Ghi nhận trạng thái tranh chấp khi bạn đã chuyển tiền nhưng Bên A chưa xác nhận.',
+          'Bạn có thể xuất ngay gói PDF/ZIP chứa đủ 2 chữ ký, danh tính NFC và mã giao dịch làm bằng chứng.',
+        ],
+        'Khóa bằng chứng đối soát',
+        true,
+      ),
       WorkflowAction.requestCancel => (
         'Đề nghị hủy thỏa thuận?',
         [
@@ -885,6 +894,16 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
               ),
             ),
           ],
+          if (allows(WorkflowAction.escalateUnconfirmed)) ...[
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => confirmAndAct(WorkflowAction.escalateUnconfirmed),
+              icon: const Icon(Icons.report_problem_outlined),
+              label: const Text('Báo A chưa xác nhận & khóa bằng chứng'),
+            ),
+          ],
           if (payerProposal && current.transfer != null) ...[
             Text(
               'B tự báo chuyển: ${current.transfer!['reference']} · ${current.transfer!['reportedAt']}',
@@ -1055,7 +1074,11 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
             Text(
               '${current.response!['by'] == 'partyB' ? 'Ghi chú B' : 'Phản hồi A'}: ${current.response!['note']}',
             ),
-          if (payerProposal && current.partyA != null && current.partyB != null)
+          if (current.partyA != null &&
+              current.partyB != null &&
+              (payerProposal ||
+                  current.state == AgreementState.paymentPending ||
+                  current.state == AgreementState.paymentDisputed))
             OutlinedButton(
               onPressed: busy
                   ? null
@@ -1064,6 +1087,9 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                           role == PartyRole.partyA &&
                           local['finalized'] != true) {
                         await artifacts.finalize(widget.localId);
+                      } else if (current.state == AgreementState.paymentPending ||
+                          current.state == AgreementState.paymentDisputed) {
+                        await artifacts.saveDisputeEvidence(widget.localId);
                       } else {
                         await artifacts.savePayerStage(widget.localId);
                       }

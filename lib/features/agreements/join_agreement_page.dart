@@ -168,6 +168,12 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
       evidence.attributes['dateOfBirth']?.toString(),
     );
     if (ageError != null) throw StateError(ageError);
+    if (session?.partyA != null &&
+        hasSamePartyCardTag(session!.partyA!.identity, evidence.toJson())) {
+      throw StateError(
+        'Không thể tự ký hợp đồng với chính mình (cùng CCCD / Hộ chiếu với Bên A).',
+      );
+    }
     identityB = evidence;
     step = 2;
     message = identityService.isManual

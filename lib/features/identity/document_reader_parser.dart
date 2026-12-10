@@ -20,6 +20,7 @@ class PassiveAuthResult {
     required this.details,
     this.cscaSubjectDn,
     this.dsSubjectDn,
+    this.dg1DigestBase64,
   });
 
   final bool dg1HashValid;
@@ -27,6 +28,7 @@ class PassiveAuthResult {
   final bool cscaTrusted;
   final String? cscaSubjectDn;
   final String? dsSubjectDn;
+  final String? dg1DigestBase64;
   final String details;
 
   bool get isFullyAuthenticated =>
@@ -588,6 +590,7 @@ class Icao9303SodVerifier {
   static PassiveAuthResult verify({
     required Uint8List sodBytes,
     Uint8List? dg1Bytes,
+    Uint8List? dg1DigestBytes,
     CscaTrustStore? trustStore,
   }) {
     try {
@@ -631,14 +634,20 @@ class Icao9303SodVerifier {
       }
 
       var dg1Ok = true;
+      String? dg1DigestB64;
       if (dg1Bytes != null) {
         final expected = dgHashes[1];
         if (expected == null) {
           dg1Ok = false;
         } else {
           final actual = _hashByOid(hashAlgOid, dg1Bytes);
+          dg1DigestB64 = base64Encode(actual);
           dg1Ok = _bytesEqual(expected, actual);
         }
+      } else if (dg1DigestBytes != null) {
+        final expected = dgHashes[1];
+        dg1DigestB64 = base64Encode(dg1DigestBytes);
+        dg1Ok = expected != null && _bytesEqual(expected, dg1DigestBytes);
       }
 
       // Extract Document Signer certificate from SignedData.certificates [0].
@@ -670,6 +679,7 @@ class Icao9303SodVerifier {
         cscaTrusted: csca != null,
         cscaSubjectDn: csca?.subjectDn,
         dsSubjectDn: dsCert.subjectDn,
+        dg1DigestBase64: dg1DigestB64,
         details: csca != null
             ? 'Khớp CSCA: ${csca.subjectDn}'
             : 'Không tìm thấy CSCA phù hợp cho "${dsCert.issuerDn}" trong Master List (CCCD Việt Nam dùng CSCA riêng của Cục C06).',

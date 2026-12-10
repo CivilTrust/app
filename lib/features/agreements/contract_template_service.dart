@@ -319,7 +319,7 @@ class ContractTemplateService {
     final docKindLabel = a['documentType'] == 'ho-chieu' ? 'Hộ chiếu' : 'CCCD';
     final identity =
         '$partyALabel: ${a['fullName'] ?? partyA.displayName}, '
-        '$docKindLabel ${a['documentNumber'] ?? partyA.documentNumberMasked}, '
+        '$docKindLabel ${partyA.documentNumberMasked.isNotEmpty ? partyA.documentNumberMasked : (a['documentNumber'] ?? '')}, '
         'sinh ngày ${a['dateOfBirth'] ?? 'chưa có'}, '
         'địa chỉ ${a['permanentAddress'] ?? 'chưa có'}.';
     final counterparty = roleHeader(creatorRole.other);

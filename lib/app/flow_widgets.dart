@@ -202,7 +202,7 @@ class IdentitySummary extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '$docLabel: ${attributes['documentNumber'] ?? identity['documentNumberMasked'] ?? ''}',
+                  '$docLabel: ${identity['documentNumberMasked'] ?? attributes['documentNumber'] ?? ''}',
                   style: muted,
                 ),
                 if ((attributes['issuedDate'] ?? '').toString().isNotEmpty)

@@ -216,7 +216,7 @@ List<TimelineEntry> timelineOf(
     AgreementState.contentFrozen => 2,
     AgreementState.partyASigned || AgreementState.partyBSigned => 3,
     AgreementState.bothSigned => 4,
-    AgreementState.paymentPending => 5,
+    AgreementState.paymentPending || AgreementState.paymentDisputed => 5,
     AgreementState.paymentConfirmed => finalized ? 7 : 6,
     AgreementState.cancelRequested =>
       session.partyA != null && session.partyB != null

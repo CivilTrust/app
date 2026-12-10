@@ -154,14 +154,21 @@ class AndroidNfcIdentityReader implements IdentityReader {
           ? 'active-auth-verified'
           : (pa.cscaTrusted ? 'passive-auth-verified' : 'sod-hash-only'),
       identityCommitment: profile.commitment,
-      attributes: Map.unmodifiable(profile.toJson()),
+      attributes: Map.unmodifiable({
+        ...profile.toRedactedJson(),
+        if (context != null)
+          'partyCardTag': ceremonyPartyCardTag(
+            context.ceremonyId,
+            parsed.documentNumber,
+          ),
+      }),
       schemaVersion: 2,
       assurance: assurance,
       context: context,
       verifierId: pa.cscaSubjectDn ?? 'icao-9303-local',
       policyVersion: 'icao9303/v1',
       proof: {
-        'dg1': dg1B64,
+        if (pa.dg1DigestBase64 != null) 'dg1Hash': pa.dg1DigestBase64,
         'sod': sodB64,
         if (dg15B64 != null) 'dg15': dg15B64,
         'aaChallengeHex': aaChallengeHex,

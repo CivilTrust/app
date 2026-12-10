@@ -1,6 +1,7 @@
 import '../../core/crypto/hash_service.dart';
 import '../../core/encoding/encoding_utils.dart';
 import '../../core/models/agreement.dart';
+import '../../core/models/identity_profile.dart';
 import '../../core/models/party_role.dart';
 import '../payment/payment_details.dart';
 import '../signing/party_signer.dart';
@@ -103,6 +104,7 @@ Future<void> validateWorkflow(
       WorkflowAction.requestChanges,
       WorkflowAction.decline,
       WorkflowAction.reportIssue,
+      WorkflowAction.escalateUnconfirmed,
       WorkflowAction.requestCancel,
       WorkflowAction.acceptCancel,
       WorkflowAction.rejectCancel,
@@ -125,6 +127,7 @@ Future<void> validateWorkflow(
               WorkflowAction.requestChanges,
               WorkflowAction.decline,
               WorkflowAction.reportIssue,
+              WorkflowAction.escalateUnconfirmed,
               WorkflowAction.requestCancel,
             }.contains(action) &&
             note.trim().isEmpty) {
@@ -135,6 +138,7 @@ Future<void> validateWorkflow(
         WorkflowAction.requestChanges,
         WorkflowAction.decline,
         WorkflowAction.reportIssue,
+        WorkflowAction.escalateUnconfirmed,
         WorkflowAction.requestCancel,
       }.contains(action)) {
         throw const FormatException('Thiếu phản hồi của các bên.');
@@ -208,6 +212,16 @@ Future<void> validateWorkflow(
   }
   if (requireBoth && signedRoles.length != 2) {
     throw const FormatException('Chưa đủ hai chữ ký.');
+  }
+  if (session.partyA != null &&
+      session.partyB != null &&
+      hasSamePartyCardTag(
+        session.partyA!.identity,
+        session.partyB!.identity,
+      )) {
+    throw const FormatException(
+      'Bên A và Bên B không thể sử dụng cùng một CCCD / Hộ chiếu.',
+    );
   }
   final paid = state == AgreementState.paymentConfirmed;
   if ((session.payment != null) != paid) {

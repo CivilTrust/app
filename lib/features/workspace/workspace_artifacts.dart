@@ -149,6 +149,67 @@ class WorkspaceArtifacts {
     'note': note,
   };
 
+  /// Builds and saves an evidence bundle for an unconfirmed or disputed
+  /// transfer (`paymentPending` / `paymentDisputed`) and submits its PDF hash
+  /// to the Notary Merkle tree when enabled, so Party B has an anchored
+  /// timestamp + SCT even if Party A never confirms receipt.
+  Future<ArtifactBundle> saveDisputeEvidence(String id) async {
+    var record = workspace.record(id);
+    if (record['finalized'] == true) {
+      return record['archiveFinalized'] == true ? local(id) : fetch(id);
+    }
+    final current = workspace.session(record);
+    if (current.partyA == null || current.partyB == null) {
+      throw StateError('Chưa đủ hai chữ ký.');
+    }
+    if (current.state != AgreementState.paymentPending &&
+        current.state != AgreementState.paymentDisputed) {
+      throw StateError('Chỉ dùng khi đang chờ A xác nhận hoặc đang đối soát.');
+    }
+    await workspace.validator.validate(current, requirePartyB: true);
+    var bundle = WorkflowRules.isPayerProposal(current.draft)
+        ? await savePayerStage(id)
+        : (record['archive'] == null
+              ? await artifacts.build(current)
+              : await local(id));
+    var archive = _archive(
+      bundle,
+      config.notaryEnabled
+          ? 'Đã lưu bằng chứng đối soát; đang chờ SCT Notary.'
+          : 'Notary đã tắt; ZIP đối soát offline, không có SCT.',
+    );
+    await workspace.vault.put(id, {...workspace.record(id), 'archive': archive});
+    if (config.notaryEnabled && bundle.evidence.signedCommitment == null) {
+      try {
+        final sct = await NotaryClient(config.notaryBaseUrl)
+            .submit(bundle.evidence.documentHash);
+        final status = const SctVerifier()
+            .verify(
+              sct,
+              documentHash: bundle.evidence.documentHash,
+              policy: config.sctTrustPolicy,
+            )
+            .status;
+        if (status == SctVerificationStatus.invalid ||
+            status == SctVerificationStatus.unsupported) {
+          throw const FormatException('SCT không hợp lệ hoặc chưa hỗ trợ');
+        }
+        bundle = artifacts.attachNotary(bundle, sct.toJson());
+        archive = _archive(
+          bundle,
+          status == SctVerificationStatus.valid
+              ? 'Bằng chứng đối soát đã nhận SCT hợp lệ và đưa vào cây Merkle.'
+              : 'Bằng chứng đối soát đã gửi Notary (có SCT, chưa cấu hình trust policy).',
+        );
+        await workspace.vault.put(id, {
+          ...workspace.record(id),
+          'archive': archive,
+        });
+      } catch (_) {}
+    }
+    return bundle;
+  }
+
   /// B persists the original before publish. Both roles derive later evidence
   /// snapshots from these same PDF bytes, never from a second PDF render.
   Future<ArtifactBundle> savePayerStage(String id) async {

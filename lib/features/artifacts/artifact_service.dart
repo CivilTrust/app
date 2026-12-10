@@ -323,13 +323,15 @@ class ArtifactService {
             ),
             if (value('dateOfBirth').isNotEmpty)
               pw.Text('Ngày sinh: ${value('dateOfBirth')}'),
-            if (value('documentNumber').isNotEmpty)
+            if ((identity['documentNumberMasked']?.toString() ??
+                    value('documentNumber'))
+                .isNotEmpty)
               pw.Text(
                 '${switch (value('documentType')) {
                   'can-cuoc' => 'Số căn cước',
                   'ho-chieu' => 'Số hộ chiếu',
                   _ => 'Số CCCD',
-                }}: ${value('documentNumber')}',
+                }}: ${identity['documentNumberMasked'] ?? value('documentNumber')}',
               ),
             if (value('issuedDate').isNotEmpty || value('issuedBy').isNotEmpty)
               pw.Text(

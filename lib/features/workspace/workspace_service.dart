@@ -387,6 +387,15 @@ class WorkspaceService {
         ...identity.attributes,
         'workspaceActionKey': await key.publicKey,
       };
+      final counterparty = role == PartyRole.partyA
+          ? current.partyB
+          : current.partyA;
+      if (counterparty != null &&
+          hasSamePartyCardTag(counterparty.identity, json)) {
+        throw const FormatException(
+          'Bên A và Bên B không thể sử dụng cùng một CCCD / Hộ chiếu.',
+        );
+      }
       if (role == WorkflowRules.creator(current.draft) &&
           current.draft.fields['creatorIdentityCommitment'] !=
               identity.identityCommitment) {
@@ -430,6 +439,7 @@ class WorkspaceService {
             WorkflowAction.requestChanges,
             WorkflowAction.decline,
             WorkflowAction.reportIssue,
+            WorkflowAction.escalateUnconfirmed,
             WorkflowAction.requestCancel,
             WorkflowAction.acceptCancel,
             WorkflowAction.rejectCancel,

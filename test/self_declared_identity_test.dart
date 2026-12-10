@@ -46,7 +46,7 @@ void main() {
       expect(profile.fullName, 'NGUYỄN VĂN AN');
       expect(profile.documentNumber, '001095000001');
       expect(profile.permanentAddress, 'Số 1 phố Thử Nghiệm, Hà Nội');
-      expect(profile.maskedNumber, '********0001');
+      expect(profile.maskedNumber, '001******001');
       expect(profile.commitment, selfDeclaredCommitment(profile.toJson()));
       final restored = IdentityProfile.fromJson(profile.toJson());
       expect(restored.commitment, profile.commitment);
