@@ -31,7 +31,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    try {
     const config = AppConfig(
       coordinatorBaseUrl: 'http://localhost:8788',
       notaryBaseUrl: '',
@@ -60,5 +60,8 @@ void main() {
     expect(find.textContaining('không chạy trên Web/Windows'), findsWidgets);
     expect(find.text('Tiếp tục xem lại'), findsNothing);
     expect(tester.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 }
