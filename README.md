@@ -127,4 +127,4 @@ Windows can develop and test the Flutter Web/shared Dart code, but cannot build 
 - The app locally verifies EIP-712 SCT signatures against deployment-scoped public signer addresses when configured, including during ZIP import. The test vector comes from Viem; no live testnet deployment is bundled. Proof polling, Merkle verification and direct RPC verification remain the next integration milestones.
 - The payment receipt is an explicit Party A confirmation in the final evidence, not proof from a bank API.
 
-Detailed architecture and phased work are in [plan.md](plan.md). Coordinator API details are in [coordinator/README.md](coordinator/README.md).
+Detailed architecture and phased work are in [plan.md](plan.md). Payment dispute, late-confirmation recovery, and timing details are in [payment-dispute-and-recovery-flow.md](docs/payment-dispute-and-recovery-flow.md). Coordinator API details are in [coordinator/README.md](coordinator/README.md).
