@@ -186,6 +186,34 @@ String documentIdCommitmentFor(String salt, String documentNumber) {
   });
 }
 
+/// Agreement-scoped blinded card tag so we can detect if Party A and Party B
+/// scanned the exact same CCCD/Passport within the same agreement without
+/// exposing the plaintext ID number or linking across agreements.
+String ceremonyPartyCardTag(String ceremonyId, String documentNumber) {
+  final normalized = documentNumber
+      .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
+      .toUpperCase();
+  return const HashService().canonicalObjectHash({
+    'domain': 'civiltrust-same-card-guard/v1',
+    'ceremonyId': ceremonyId,
+    'documentNumber': normalized,
+  });
+}
+
+/// Returns true if both party identity maps carry the same non-empty
+/// agreement-scoped `partyCardTag`.
+bool hasSamePartyCardTag(
+  Map<String, dynamic> identityA,
+  Map<String, dynamic> identityB,
+) {
+  final attrsA = identityA['attributes'];
+  final attrsB = identityB['attributes'];
+  if (attrsA is! Map || attrsB is! Map) return false;
+  final tagA = attrsA['partyCardTag']?.toString() ?? '';
+  final tagB = attrsB['partyCardTag']?.toString() ?? '';
+  return tagA.isNotEmpty && tagA == tagB;
+}
+
 /// Recomputes the salted commitment from evidence attributes, or null when
 /// required attributes are missing. Anyone holding the agreement (both
 /// parties, a verifier with the ZIP) can check it; outsiders cannot invert it.

@@ -1,5 +1,6 @@
 import '../../core/crypto/hash_service.dart';
 import '../../core/models/agreement.dart';
+import '../../core/models/identity_profile.dart';
 import '../../core/models/party_signature.dart';
 import 'party_signer.dart';
 import 'signing_context.dart';
@@ -65,6 +66,12 @@ class SessionValidator {
         (partyA.envelope!['challenge'] as Map)['challengeId'] ==
             (partyB.envelope!['challenge'] as Map)['challengeId']) {
       throw const FormatException('A/B không được dùng cùng challenge.');
+    }
+    if (partyB != null &&
+        hasSamePartyCardTag(partyA.identity, partyB.identity)) {
+      throw const FormatException(
+        'Bên A và Bên B không thể sử dụng cùng một CCCD / Hộ chiếu.',
+      );
     }
   }
 }
