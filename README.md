@@ -2,9 +2,9 @@
 
 ## NFC readiness (G0/G1 & ePassport/CCCD ICAO 9303)
 
-See [NFC G0/G1 acceptance](docs/nfc-g0-g1-acceptance.md) for implemented bindings, tests, trust anchors, and external blockers. Run `./nfc-preflight.ps1` for a read-only inventory. In the app open **⋮ → Công cụ & chẩn đoán → Kiểm tra NFC readiness**. `IDENTITY_MODE` accepts `mock` (default), `native-lab`, or `verified-native`; native modes fail closed until the platform NFC bridge is wired and never fall back to mock.
+See [NFC G0/G1 acceptance](docs/nfc-g0-g1-acceptance.md) for implemented bindings, tests, trust anchors, and external blockers. Run `./nfc-preflight.ps1` for a read-only inventory. In the app open **⋮ → Công cụ & chẩn đoán → Kiểm tra NFC readiness**. `IDENTITY_MODE` accepts `verified-native` (default), `native-lab`, or `mock`; native modes fail closed until the platform NFC bridge is wired and never fall back to mock.
 
-Target identity documents cover both **Vietnamese CCCD** and **ePassport (ICAO 9303)** via native NFC (`IsoDep` on Android / `CoreNFC` `NFCISO7816Tag` on iOS; Web NFC `NDEFReader` is NDEF-only and cannot exchange ISO 7816 APDU commands). Offline Passive Authentication trust anchors (`icaopkd-002-complete-545.ldif` v545 and `ICAO_ML_20261013112327.ml`) are available at the repo root and include `CSCA ePassport Vietnam` (*Vietnam Government Information Security Commission*) for ePassports; domestic CCCD (Bộ Công An / C06) shares the same ICAO 9303 PACE/BAC/SOD/AA flow but requires C06's separate national CSCA for root-chain validation.
+Target identity documents cover both **Vietnamese CCCD** and **ePassport (ICAO 9303)** via native NFC (`IsoDep` on Android / `CoreNFC` `NFCISO7816Tag` on iOS; Web runs in `verificationOnly` mode since Web NFC `NDEFReader` cannot exchange ISO 7816 APDU commands). On Android, `MrzOcrService` captures a temporary camera shot of the document MRZ (TD1 CCCD or TD3 Passport), runs offline ML Kit Latin OCR with ICAO check-digit validation to derive the BAC unlock key, deletes the temporary photo immediately, and starts `IsoDep` chip reading (manual BAC key entry is hidden as a fallback only). Offline Passive Authentication trust anchors (`csca_master_list.json`, extracted from `icaopkd-002-complete-545.ldif` v545 with 942 CSCA certificates across 141 countries) are bundled in `assets/trust_anchors/` and include `CSCA ePassport Vietnam` (*Vietnam Government Information Security Commission*) for ePassports; domestic CCCD (Bộ Công An / C06) shares the same ICAO 9303 PACE/BAC/SOD/AA flow but requires C06's separate national CSCA for root-chain validation.
 
 New agreements use demo signing envelopes v2; evidence ZIP v2 remains supported and the new B-proposal flow uses evidence v3 for immutable PDF plus evolving payment evidence. Legacy v1 remains readable with an identity-unbound warning. A valid demo signature is not CCCD or cardholder authentication. The manual iOS preflight workflow is unsigned compilation only, not a device-installable build or NFC acceptance; it has not been run. Both parties must use the updated app for new profiles.
 
@@ -12,7 +12,13 @@ Flutter Web/iOS client and a small encrypted coordinator for a two-party remote 
 
 ## User interface
 
-The app opens on a home page (how it works, honest demo notice, FAQ). Bottom navigation on phones, a side rail from 840 px: Trang chủ · Tạo mới · Tham gia · Hồ sơ · Kiểm chứng. The ⋮ menu holds FAQ, draft Terms of Use, draft Privacy Policy and the tools/diagnostics page. **Hồ sơ** groups agreements by what needs your action and shows a CT-XXXXXXXX code that matches the VietQR transfer memo; each record shows a progress timeline. Signing requires reading the full frozen text, and every irreversible step asks for confirmation. While the vault is open and the app is visible, a read-only watcher checks for the other party's changes about every 45 seconds and shows them under the bell icon. Details and limits: [UI acceptance 18/11/2026](docs/ui-acceptance-2026-11-18.md).
+The app opens on a unified **Trang chủ** tab that merges quick actions and contract template selection (starting the creation flow directly without a separate "Tạo mới" tab). Bottom navigation on phones, a side rail from 840 px: **Trang chủ · Tham gia · Hồ sơ · Kiểm chứng** (Web `verificationOnly` mode shows **Trang chủ · Kiểm chứng**). `AppShellController` manages tab history and system Back navigation (`PopScope` steps down active create/join stages before returning to previous tabs or Home). The **⋮** menu holds FAQ, draft Terms of Use, draft Privacy Policy and the tools/diagnostics page. **Hồ sơ** groups agreements by what needs your action and shows a `CT-XXXXXXXX` code that matches the VietQR transfer memo; each record shows a progress timeline. Signing requires reading the full frozen text, and every irreversible step asks for confirmation. While the vault is open and the app is visible, a read-only watcher checks for the other party's changes about every 45 seconds and shows them under the bell icon. Details and limits: [UI acceptance 18/11/2026](docs/ui-acceptance-2026-11-18.md).
+
+## Security, Privacy & Dispute Protections
+
+- **Full Privacy Mode**: CCCD/Passport numbers are censored in the middle (`001******001` / `C12***67`) in the app UI, PDF, and shared sessions. Raw `EF.DG1` is omitted from shared sessions/bundles (`dg1Hash` + `EF.SOD` + `DG15` Active Auth are preserved for offline chip verification), and a salted `documentIdCommitment` enables `BundleVerifier.verifyPartyDocumentId` without exposing plaintext IDs.
+- **Same-Card Self-Contract Guard**: An agreement-scoped `ceremonyPartyCardTag` (`keccak256(ceremonyId + normalizedDocumentNumber)`) prevents Party A and Party B from signing the same agreement with the same CCCD/Passport while remaining unlinkable across agreements.
+- **Unconfirmed Transfer Dispute (`paymentDisputed`)**: If Party B has reported a transfer (`paymentPending`) and Party A does not confirm or becomes unreachable, Party B can escalate (`escalateUnconfirmed`) with a transfer reference/note to lock `paymentDisputed` and immediately export the signed PDF + `.ctbundle` evidence bundle (while still allowing Party A to confirm later if they return).
 
 ## What works
 
@@ -88,6 +94,7 @@ Compile-time values are supplied with `--dart-define`:
 | `ARBITRUM_RPC_URL`  | Arbitrum Sepolia public RPC |
 | `REGISTRY_CONTRACT` | zero address                |
 | `CHAIN_ID`          | `421614`                  |
+| `IDENTITY_MODE`     | `verified-native`         |
 | `SCT_BATCH_SIGNER` | empty                     |
 | `SCT_RECEIPT_SIGNER` | empty                   |
 | `APP_ENV` | `local` (`staging` enforces reachable HTTPS configuration) |
