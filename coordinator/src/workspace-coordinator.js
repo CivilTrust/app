@@ -27,7 +27,8 @@ function next(phase, role, creator, action, payer = false, extra = {}) {
   if (payer && phase === 'draft' && role === 'partyA' && ['requestChanges','decline'].includes(action)) return action === 'decline' ? 'declined' : 'changesRequested';
   if (payer && phase === 'paymentPending' && role === 'partyA' && action === 'reportIssue') return phase;
   if (action === 'reportTransfer' && role === 'partyB' && (phase === 'bothSigned' || (payer && phase === 'paymentPending' && extra.paymentIssue))) return 'paymentPending';
-  if (action === 'confirmReceived' && role === 'partyA' && phase === 'paymentPending') return 'paymentConfirmed';
+  if (action === 'escalateUnconfirmed' && role === 'partyB' && phase === 'paymentPending') return 'paymentDisputed';
+  if (action === 'confirmReceived' && role === 'partyA' && (phase === 'paymentPending' || phase === 'paymentDisputed')) return 'paymentConfirmed';
   if (action === 'requestCancel' && ['contentFrozen', 'partyASigned', 'partyBSigned', 'bothSigned'].includes(phase)) return 'cancelRequested';
   if (action === 'acceptCancel' && phase === 'cancelRequested' && extra.cancelBy && extra.cancelBy !== role) return 'cancelled';
   if (action === 'rejectCancel' && phase === 'cancelRequested' && extra.cancelBy && extra.cancelBy !== role && extra.preCancelPhase) return extra.preCancelPhase;
