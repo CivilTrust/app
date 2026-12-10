@@ -182,33 +182,75 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
     final scheme = Theme.of(context).colorScheme;
     final isBusy = widget.busy || _ocrBusy;
     final canAct = widget.enabled && !isBusy && widget.consent;
-    return Card(
+    final palette = AppPalette.of(context);
+    return Padding(
+      padding: EdgeInsets.zero,
       child: Padding(
-        padding: AppLayout.cardPadding,
+        padding: EdgeInsets.zero,
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.nfc, size: 20, color: scheme.primary),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(widget.title, style: textTheme.titleMedium),
-                  ),
-                  if (widget.isMock)
-                    const StatusChip('Mô phỏng', tone: AppTone.mock),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xs),
               Text(
-                widget.subtitle,
-                style: textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
+                widget.title,
+                style: textTheme.bodyMedium?.copyWith(color: palette.body),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  borderRadius: AppRadius.card,
+                  border: Border.all(color: palette.ink, width: 1.5),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: AppColors.signal,
+                        borderRadius: AppRadius.medium,
+                      ),
+                      child: const Icon(
+                        Icons.nfc,
+                        size: 22,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Quét chip CCCD / Hộ chiếu',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: palette.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            widget.subtitle,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: palette.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (widget.isMock) ...[
+                      const SizedBox(width: AppSpacing.sm),
+                      const StatusChip('Mô phỏng', tone: AppTone.mock),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: AppSpacing.md),
               CheckboxListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
@@ -219,11 +261,18 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                     : (v) => widget.onConsentChanged(v ?? false),
                 title: Text(widget.consentLabel, style: textTheme.bodyMedium),
               ),
+              const SizedBox(height: AppSpacing.sm),
+              const TrustNotice(
+                tone: AppTone.info,
+                icon: Icons.lock_outline,
+                title: 'Khi ký, bạn sẽ chạm thẻ lần nữa',
+                message: 'Để xác nhận đúng là bạn. Dữ liệu chỉ xử lý trên máy này.',
+              ),
               if (_mrzError != null) ...[
                 const SizedBox(height: AppSpacing.xs),
                 StatusMessage(_mrzError!, tone: AppTone.danger),
               ],
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: AppSpacing.xl),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(

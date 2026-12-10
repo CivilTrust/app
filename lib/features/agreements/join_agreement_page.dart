@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'agreement_validator.dart';
 
 import 'package:flutter/material.dart';
@@ -233,22 +234,25 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
   Widget build(BuildContext context) => ListView(
     padding: AppLayout.pagePadding,
     children: [
-      const FlowHeader(
-        title: 'Bên B tham gia ký',
-        subtitle:
-            'Mở link mời, đọc hợp đồng, quét chip NFC và thực hiện chuyển khoản.',
+      FlowHeader(
+        title: step == 0 ? 'Tham gia hợp đồng' : 'Bên B tham gia ký',
+        subtitle: step == 0
+            ? 'Bấm vào link mời bên kia gửi — ứng dụng tự mở hợp đồng. Hoặc dán link / mã vào ô dưới.'
+            : 'Đọc hợp đồng, xác minh danh tính, ký rồi chuyển khoản.',
       ),
-      FlowProgress(
-        current: step,
-        labels: const [
-          'Mở link',
-          'Đọc hợp đồng',
-          'Danh tính B',
-          'Ký & chuyển',
-          'Chờ A',
-        ],
-      ),
-      const SizedBox(height: AppSpacing.md),
+      if (step > 0) ...[
+        FlowProgress(
+          current: step,
+          labels: const [
+            'Mở link',
+            'Đọc hợp đồng',
+            'Danh tính B',
+            'Ký & chuyển',
+            'Chờ A',
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+      ],
       if (busy) const LinearProgressIndicator(),
       if (message.isNotEmpty) StatusMessage(message, tone: messageTone),
       if (step == 0) _openStep(),
@@ -259,27 +263,81 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
     ],
   );
 
-  Widget _openStep() => SectionCard(
-    title: 'Link mời từ Bên A',
-    icon: Icons.link,
-    child: Column(
+  Widget _openStep() {
+    final palette = AppPalette.of(context);
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+          decoration: BoxDecoration(
+            color: palette.fill,
+            borderRadius: AppRadius.card,
+          ),
+          child: Column(
+            children: [
+              Icon(Icons.link, size: 28, color: palette.ink),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Mở link mời trong Zalo / SMS',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: palette.ink,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Ứng dụng tự nhận lời mời và mở hợp đồng',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: palette.muted),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xl),
+        Text(
+          'Link hoặc mã mời',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: AppSpacing.sm),
         TextField(
           controller: inviteController,
-          minLines: 2,
-          maxLines: 5,
-          decoration: const InputDecoration(labelText: 'Dán link hoặc mã mời'),
+          minLines: 1,
+          maxLines: 4,
+          style: const TextStyle(fontSize: 15),
+          decoration: const InputDecoration(
+            hintText: 'Dán link hoặc mã mời',
+            helperText: 'Link chứa khóa mở hợp đồng, đừng gửi cho người lạ',
+          ),
         ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
+        const SizedBox(height: AppSpacing.md),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(
+            onPressed: busy
+                ? null
+                : () async {
+                    final data = await Clipboard.getData(Clipboard.kTextPlain);
+                    final text = data?.text?.trim() ?? '';
+                    if (text.isNotEmpty) inviteController.text = text;
+                  },
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              shape: RoundedRectangleBorder(borderRadius: AppRadius.large),
+            ),
+            child: const Text('Dán từ bộ nhớ tạm'),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        FilledButton(
           onPressed: busy ? null : open,
-          icon: const Icon(Icons.lock_open),
-          label: const Text('Mở và kiểm tra phiên ký'),
+          child: const Text('Mở và kiểm tra'),
         ),
       ],
-    ),
-  );
+    );
+  }
 
   Widget _readStep() {
     PaymentDetails? payment;

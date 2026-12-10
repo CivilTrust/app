@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'helpers/create_flow.dart';
+
 void main() {
   testWidgets('readiness is honest on narrow iPhone-sized viewport', (
     tester,
@@ -46,9 +48,7 @@ void main() {
         home: Scaffold(body: CreateAgreementPage(config: config)),
       ),
     );
-    await tester.ensureVisible(find.text('Hợp đồng đặt cọc'));
-    await tester.tap(find.text('Hợp đồng đặt cọc'));
-    await tester.pumpAndSettle();
+    await chooseTemplate(tester, 'Đặt cọc');
     expect(find.text('Quét CCCD mock của Bên A'), findsNothing);
     await tester.ensureVisible(
       find.text('Không quét được MRZ? Nhập khóa thủ công'),

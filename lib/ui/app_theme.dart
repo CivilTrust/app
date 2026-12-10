@@ -174,6 +174,14 @@ class AppPalette {
   Color get inkCard => dark ? const Color(0xff222222) : AppColors.ink;
 }
 
+/// Bundled typefaces (assets/fonts, SIL OFL 1.1).
+abstract final class AppFonts {
+  static const sans = 'BeVietnamPro';
+
+  /// Amounts and contract codes, as in the Figma "Amount" style.
+  static const mono = 'JetBrainsMono';
+}
+
 abstract final class AppBreakpoints {
   /// Below this width the app uses a bottom navigation bar.
   static const rail = 840.0;
@@ -338,7 +346,7 @@ ThemeData _themeFromScheme({
     titleLarge: const TextStyle(
       fontSize: 17,
       height: 1.3,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w700,
       letterSpacing: 17 * tight,
     ),
     titleMedium: const TextStyle(
@@ -358,9 +366,10 @@ ThemeData _themeFromScheme({
     labelMedium: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
     labelSmall: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
   );
-  final pill = const StadiumBorder();
+  const pill = StadiumBorder();
   return ThemeData(
     useMaterial3: true,
+    fontFamily: AppFonts.sans,
     colorScheme: scheme,
     scaffoldBackgroundColor: background,
     canvasColor: background,
@@ -376,7 +385,6 @@ ThemeData _themeFromScheme({
       toolbarHeight: 56,
       centerTitle: false,
       titleTextStyle: text.titleMedium?.copyWith(color: ink),
-      shape: Border(bottom: BorderSide(color: divider)),
     ),
     cardTheme: CardThemeData(
       elevation: 0,

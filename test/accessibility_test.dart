@@ -7,6 +7,8 @@ import 'package:civiltrust_app/features/legal/legal_pages.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'helpers/create_flow.dart';
+
 /// Runs Flutter's built-in accessibility guidelines on one screen.
 Future<void> expectAccessible(WidgetTester tester) async {
   final handle = tester.ensureSemantics();
@@ -64,7 +66,7 @@ void main() {
       phone(tester);
       await tester.pumpWidget(const CivilTrustApp());
       await tester.pumpAndSettle();
-      await openTab(tester, 'Kiểm chứng');
+      await openTab(tester, 'Kiểm tra');
       await expectAccessible(tester);
     });
 
@@ -83,7 +85,7 @@ void main() {
       'Trang chủ',
       'Tham gia',
       'Hồ sơ',
-      'Kiểm chứng',
+      'Kiểm tra',
     ]) {
       testWidgets(tab, (tester) async {
         phone(tester, textScale: 2);
@@ -94,7 +96,7 @@ void main() {
           'Trang chủ',
           'Tham gia',
           'Hồ sơ',
-          'Kiểm chứng',
+          'Kiểm tra',
         ].indexOf(tab);
         await tester.tap(find.byType(NavigationDestination).at(index));
         await tester.pumpAndSettle();
@@ -122,15 +124,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Hợp đồng vay tiền'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('Hợp đồng vay tiền'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Hợp đồng vay tiền'));
-    await tester.pumpAndSettle();
+    await chooseTemplate(tester, 'Vay tiền');
     await tester.scrollUntilVisible(
       find.byType(CheckboxListTile).first,
       200,

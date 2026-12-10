@@ -206,18 +206,31 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
       padding: AppLayout.pagePadding,
       children: [
         const FlowHeader(
-          title: 'Kiểm chứng hồ sơ',
+          title: 'Kiểm tra hợp đồng',
           subtitle:
-              'Kiểm tra cục bộ chữ ký và toàn vẹn tệp. Tệp hợp đồng không upload lên máy chủ.',
+              'Chọn file bằng chứng bạn nhận được để biết hợp đồng còn nguyên vẹn hay đã bị sửa.',
         ),
-        SectionCard(
-          child: Column(
+        DropZone(
+          icon: Icons.file_upload_outlined,
+          title: 'Chọn file bằng chứng',
+          subtitle: 'File .zip tải về khi hợp đồng hoàn tất',
+          onTap: busy ? null : verify,
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        const TrustNotice(
+          tone: AppTone.info,
+          icon: Icons.lock_outline,
+          title: 'Không cần đăng nhập. Kiểm tra hoàn toàn miễn phí.',
+          message: 'Kiểm tra ngay trên máy; tệp hợp đồng không tải lên máy chủ.',
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        Builder(
+          builder: (context) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              FilledButton.icon(
+              FilledButton(
                 onPressed: busy ? null : verify,
-                icon: const Icon(Icons.folder_zip),
-                label: const Text('Chọn hồ sơ CivilTrust ZIP / CTBundle'),
+                child: const Text('Kiểm tra'),
               ),
               if (canCheckOnline) ...[
                 const SizedBox(height: AppSpacing.sm),
@@ -253,7 +266,7 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
                 const SizedBox(height: AppSpacing.md),
                 SelectableText(
                   'Hash PDF: $documentHash',
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 12),
                 ),
               ],
             ],

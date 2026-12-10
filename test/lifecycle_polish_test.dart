@@ -316,6 +316,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(buildDarkAppTheme().brightness, Brightness.dark);
 
+    // Theme lives in the "Thêm" sheet (Figma M1), opened from Hồ sơ.
+    await tester.tap(find.text('Hồ sơ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Thêm'));
+    await tester.pumpAndSettle();
     final toggle = find.byIcon(Icons.brightness_auto_outlined);
     expect(toggle, findsOneWidget);
     await tester.tap(toggle);

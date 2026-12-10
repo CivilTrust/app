@@ -18,7 +18,7 @@ class FlowHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.lg),
+    padding: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.lg),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -45,78 +45,54 @@ class FlowProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final safeCurrent = current.clamp(0, labels.length - 1);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 620;
-        return Semantics(
-          label:
-              'Bước ${safeCurrent + 1} trên ${labels.length}: ${labels[safeCurrent]}',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Semantics(
+      label:
+          'Bước ${safeCurrent + 1} trên ${labels.length}: ${labels[safeCurrent]}',
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              if (!wide)
-                Row(
-                  children: [
-                    Text(
-                      'Bước ${safeCurrent + 1}/${labels.length}',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        labels[safeCurrent],
-                        textAlign: TextAlign.end,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: palette.muted,
-                        ),
-                      ),
-                    ),
-                  ],
+              Text(
+                'Bước ${safeCurrent + 1}/${labels.length}',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: palette.ink,
                 ),
-              if (!wide) const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: [
-                  for (var i = 0; i < labels.length; i++) ...[
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: i <= safeCurrent ? palette.ink : palette.line,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                          if (wide) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              labels[i],
-                              maxLines: 2,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: i == safeCurrent
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: i <= safeCurrent
-                                    ? palette.ink
-                                    : palette.muted,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (i < labels.length - 1) const SizedBox(width: 4),
-                  ],
-                ],
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  labels[safeCurrent],
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: palette.muted),
+                ),
               ),
             ],
           ),
-        );
-      },
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              for (var i = 0; i < labels.length; i++) ...[
+                Expanded(
+                  child: Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: i <= safeCurrent ? palette.ink : palette.line,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                if (i < labels.length - 1) const SizedBox(width: 4),
+              ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -284,12 +260,16 @@ class TrustNotice extends StatelessWidget {
     required this.title,
     required this.message,
     this.tone = AppTone.warning,
+    this.icon,
     super.key,
   });
 
   final String title;
   final String message;
   final AppTone tone;
+
+  /// Overrides the tone's default icon (e.g. a lock for privacy notes).
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -304,7 +284,7 @@ class TrustNotice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(tone.icon, size: 20, color: tone.fg(context)),
+          Icon(icon ?? tone.icon, size: 20, color: tone.fg(context)),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
@@ -382,4 +362,102 @@ class StatusMessage extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Figma upload area: dashed r16 outline on fill, icon tile, two lines.
+class DropZone extends StatelessWidget {
+  const DropZone({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Semantics(
+      button: true,
+      label: title,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: CustomPaint(
+        foregroundPainter: _DashedBorderPainter(color: palette.muted),
+        child: Material(
+          color: palette.fill,
+          borderRadius: AppRadius.card,
+          child: InkWell(
+            borderRadius: AppRadius.card,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
+              child: Column(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: AppRadius.large,
+                    ),
+                    child: Icon(icon, color: palette.ink),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: palette.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: palette.muted),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedBorderPainter extends CustomPainter {
+  const _DashedBorderPainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(0.75),
+          const Radius.circular(16),
+        ),
+      );
+    for (final metric in path.computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += 10) {
+        canvas.drawPath(metric.extractPath(d, d + 6), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorderPainter old) => old.color != color;
 }
