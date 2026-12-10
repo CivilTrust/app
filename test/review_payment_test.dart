@@ -1,8 +1,9 @@
-import 'package:civiltrust_app/app/civiltrust_app.dart';
+import 'package:civiltrust_app/core/config/app_config.dart';
+import 'package:civiltrust_app/features/agreements/create_agreement_page.dart';
+import 'package:civiltrust_app/features/identity/identity_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'helpers/self_declared_identity.dart';
 
 void main() {
   testWidgets(
@@ -12,17 +13,29 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(const CivilTrustApp());
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [Locale('vi', 'VN'), Locale('en', 'US')],
+          home: Scaffold(
+            body: CreateAgreementPage(
+              config: AppConfig.fromEnvironment(),
+              identityService: IdentityService.forMode(IdentityMode.mock),
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tạo mới'));
-      await tester.pumpAndSettle();
-      await tester.pumpAndSettle();
-      // Role selection and vault notice precede the template cards now.
       await tester.drag(find.byType(ListView).first, const Offset(0, -400));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Hợp đồng đặt cọc'));
       await tester.pumpAndSettle();
-      await completeSelfDeclaredIdentity(tester);
+      await tester.ensureVisible(find.byType(CheckboxListTile).first);
+      await tester.tap(find.byType(CheckboxListTile).first);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Quét CCCD mô phỏng (Bên A)'));
+      await tester.tap(find.text('Quét CCCD mô phỏng (Bên A)'));
+      await tester.pumpAndSettle();
 
       Future<void> fill(String label, String value) async {
         final field = find.byWidgetPredicate(

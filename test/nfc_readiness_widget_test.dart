@@ -54,8 +54,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(CheckboxListTile).first);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Kiểm tra NFC Bên A'));
-    await tester.tap(find.text('Kiểm tra NFC Bên A'));
+    await tester.ensureVisible(
+      find.text('Quét chip CCCD / Hộ chiếu (Bên A)'),
+    );
+    await tester.tap(find.text('Quét chip CCCD / Hộ chiếu (Bên A)'));
     await tester.pumpAndSettle();
     expect(find.textContaining('không chạy trên Web/Windows'), findsWidgets);
     expect(find.text('Tiếp tục xem lại'), findsNothing);

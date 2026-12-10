@@ -175,7 +175,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const CivilTrustApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tạo mới'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Tạo mới'),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0, -500));
@@ -184,12 +189,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0, 1000));
     await tester.pumpAndSettle();
-    expect(find.text('Nhập thông tin theo giấy tờ tùy thân'), findsOneWidget);
+    expect(find.text('Xác minh Bên A · Bên vay'), findsOneWidget);
     tester.view.physicalSize = const Size(1280, 800);
     await tester.pumpAndSettle();
     expect(find.byType(NavigationRail), findsOneWidget);
     // Still on the identity step, not reset to the template chooser.
-    expect(find.text('Nhập thông tin theo giấy tờ tùy thân'), findsOneWidget);
+    expect(find.text('Xác minh Bên A · Bên vay'), findsOneWidget);
     expect(find.text('Hợp đồng đặt cọc'), findsNothing);
   });
 
@@ -203,7 +208,13 @@ void main() {
     await tester.pumpWidget(const CivilTrustApp());
     await tester.pumpAndSettle();
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.text('Tạo mới'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Tạo mới'),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }

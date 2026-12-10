@@ -3,6 +3,29 @@ import 'package:flutter/material.dart';
 import '../core/formatting/display_formatters.dart';
 import 'app_theme.dart';
 
+/// Centered max-width container with consistent outer page padding.
+class PageContainer extends StatelessWidget {
+  const PageContainer({
+    required this.child,
+    this.padding = AppLayout.pagePadding,
+    this.maxWidth = AppLayout.maxContentWidth,
+    super.key,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Padding(padding: padding, child: child),
+    ),
+  );
+}
+
 /// Small coloured label for a record state.
 class StatusChip extends StatelessWidget {
   const StatusChip(this.label, {required this.tone, super.key});

@@ -117,6 +117,39 @@ abstract final class AppBreakpoints {
   static const extendedRail = 1200.0;
 }
 
+/// Spacing scale (4dp grid) used across pages and components.
+abstract final class AppSpacing {
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 24;
+}
+
+/// Border radius tokens.
+abstract final class AppRadius {
+  static const double sm = 8;
+  static const double md = 10;
+  static const double lg = 12;
+  static const double pill = 999;
+
+  static BorderRadius get small => BorderRadius.circular(sm);
+  static BorderRadius get medium => BorderRadius.circular(md);
+  static BorderRadius get large => BorderRadius.circular(lg);
+}
+
+/// Shared page layout metrics so every screen uses consistent outer margins
+/// and max content width without nested double-padding.
+abstract final class AppLayout {
+  static const double maxContentWidth = 640;
+  static const EdgeInsets pagePadding = EdgeInsets.symmetric(
+    horizontal: AppSpacing.lg,
+    vertical: AppSpacing.md,
+  );
+  static const EdgeInsets cardPadding = EdgeInsets.all(AppSpacing.lg);
+  static const EdgeInsets compactPadding = EdgeInsets.all(AppSpacing.md);
+}
+
 ThemeData buildAppTheme() {
   final scheme = ColorScheme.fromSeed(
     seedColor: AppColors.primary,
@@ -184,7 +217,7 @@ ThemeData _themeFromScheme({
   required Color navSelected,
   required Color navIndicator,
 }) {
-  final radius = BorderRadius.circular(10);
+  final radius = AppRadius.medium;
   OutlineInputBorder border(Color color, [double width = 1]) =>
       OutlineInputBorder(
         borderRadius: radius,
@@ -192,17 +225,25 @@ ThemeData _themeFromScheme({
       );
   final text = TextTheme(
     headlineMedium: TextStyle(
-      fontSize: 26,
-      height: 1.2,
+      fontSize: 21,
+      height: 1.25,
       fontWeight: FontWeight.w800,
       color: ink,
     ),
-    titleLarge: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
-    titleMedium: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-    bodyLarge: const TextStyle(fontSize: 16, height: 1.45),
-    bodyMedium: const TextStyle(fontSize: 15, height: 1.45),
-    bodySmall: const TextStyle(fontSize: 13, height: 1.4),
-    labelLarge: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+    titleLarge: const TextStyle(
+      fontSize: 17,
+      height: 1.3,
+      fontWeight: FontWeight.w700,
+    ),
+    titleMedium: const TextStyle(
+      fontSize: 15,
+      height: 1.35,
+      fontWeight: FontWeight.w700,
+    ),
+    bodyLarge: const TextStyle(fontSize: 14.5, height: 1.4),
+    bodyMedium: const TextStyle(fontSize: 13.5, height: 1.4),
+    bodySmall: const TextStyle(fontSize: 12, height: 1.35),
+    labelLarge: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
   );
   return ThemeData(
     useMaterial3: true,
@@ -215,6 +256,7 @@ ThemeData _themeFromScheme({
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 1,
+      toolbarHeight: 56,
       shape: Border(bottom: BorderSide(color: borderColor)),
     ),
     cardTheme: CardThemeData(
@@ -222,48 +264,57 @@ ThemeData _themeFromScheme({
       color: surface,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppRadius.large,
         side: BorderSide(color: borderColor),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: surface,
+      isDense: true,
       floatingLabelBehavior: FloatingLabelBehavior.always,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       border: border(borderColor),
       enabledBorder: border(borderColor),
-      focusedBorder: border(navSelected, 2),
+      focusedBorder: border(navSelected, 1.75),
       errorBorder: border(scheme.error),
-      focusedErrorBorder: border(scheme.error, 2),
+      focusedErrorBorder: border(scheme.error, 1.75),
       helperMaxLines: 3,
       errorMaxLines: 3,
-      labelStyle: TextStyle(color: inkMuted),
+      labelStyle: TextStyle(color: inkMuted, fontSize: 13),
+      helperStyle: TextStyle(color: inkMuted, fontSize: 12),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 50),
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         shape: RoundedRectangleBorder(borderRadius: radius),
         textStyle: text.labelLarge,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 48),
+        minimumSize: const Size(0, 42),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         shape: RoundedRectangleBorder(borderRadius: radius),
         side: BorderSide(color: borderColor),
+        textStyle: text.labelLarge,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(minimumSize: const Size(48, 44)),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(44, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        textStyle: text.labelLarge,
+      ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: surface,
       indicatorColor: navIndicator,
-      height: 68,
+      height: 60,
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => TextStyle(
-          fontSize: 12,
+          fontSize: 11.5,
           fontWeight: states.contains(WidgetState.selected)
               ? FontWeight.w700
               : FontWeight.w500,

@@ -23,7 +23,7 @@ import '../signing/mock_party_signer.dart';
 import '../signing/session_validator.dart';
 import '../signing/signing_context.dart';
 import '../legal/legal_pages.dart';
-import '../identity/identity_form.dart';
+import '../identity/identity_verify_card.dart';
 import '../../core/models/identity_profile.dart';
 
 class JoinAgreementPage extends StatefulWidget {
@@ -31,11 +31,13 @@ class JoinAgreementPage extends StatefulWidget {
     required this.config,
     this.identityService,
     this.onWorkspaceInvite,
+    this.backController,
     super.key,
   });
   final AppConfig config;
   final IdentityService? identityService;
   final Future<void> Function(SessionCapabilities)? onWorkspaceInvite;
+  final TabBackController? backController;
 
   @override
   State<JoinAgreementPage> createState() => _JoinAgreementPageState();
@@ -83,6 +85,7 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.backController?.onBack = _handleBack;
     final fragment = Uri.base.fragment;
     if (fragment.startsWith('join=')) {
       inviteController.text = fragment.substring(5);
@@ -94,8 +97,19 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
     if (state != AppLifecycleState.resumed) identityService.cancel();
   }
 
+  bool _handleBack() {
+    if (step > 0 && step < 3) {
+      setState(() => step--);
+      return true;
+    }
+    return false;
+  }
+
   @override
   void dispose() {
+    if (widget.backController?.onBack == _handleBack) {
+      widget.backController?.onBack = null;
+    }
     WidgetsBinding.instance.removeObserver(this);
     identityService.dispose();
     inviteController.dispose();
@@ -339,62 +353,22 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
                 Text(
                   'Phiên hết hạn: ${DisplayFormatters.dateTime(expiresAt!)}',
                 ),
-              const SizedBox(height: 10),
-              TrustNotice(
-                title: 'Chữ ký demo',
-                message: identityService.isManual
-                    ? 'Thông tin của Bên A do Bên A tự khai, ứng dụng không xác minh; nên đối chiếu giấy tờ. Chữ ký điện tử trong ứng dụng chưa phải chữ ký số được chứng thực.'
-                    : '${identityService.notice} Chữ ký demo v2 ràng buộc danh tính mô phỏng với nội dung; chưa phải chữ ký số được chứng nhận.',
-              ),
-              const SizedBox(height: 10),
-              IdentityDataNotice(mock: identityService.isMock),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: identityConsent,
-                onChanged: (value) =>
-                    setState(() => identityConsent = value ?? false),
-                title: Text(
-                  identityService.isManual
-                      ? 'Tôi đã đọc thông báo trên và đồng ý cho xử lý thông tin cá nhân để lập hợp đồng'
-                      : identityService.isMock
-                      ? 'Tôi đã đọc thông báo trên và đồng ý cho xử lý dữ liệu căn cước (mô phỏng) để lập hợp đồng'
-                      : 'Tôi đồng ý bắt đầu kiểm tra khả năng NFC (chưa đọc CCCD thật)',
-                ),
-                subtitle: const Text(
-                  'Đồng ý này không đồng nghĩa đồng ý nội dung hợp đồng.',
-                ),
-                controlAffinity: ListTileControlAffinity.leading,
-              ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        if (identityService.isManual)
-          SectionCard(
-            title: 'Thông tin của Bên B',
-            icon: Icons.badge_outlined,
-            child: IdentityForm(
-              enabled: !busy && identityConsent && payment != null,
-              confirmLabel: 'Tôi đã đọc · Xác nhận thông tin Bên B',
-              onConfirmed: (profile) => identify(profile),
-            ),
-          )
-        else
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: !busy && identityConsent && payment != null
-                  ? identify
-                  : null,
-              icon: const Icon(Icons.nfc),
-              label: const Text('Tôi đã đọc · Xác minh CCCD Bên B'),
-            ),
-          ),
-        if (busy)
-          TextButton(
-            onPressed: identityService.cancel,
-            child: const Text('Hủy đọc danh tính'),
-          ),
+        const SizedBox(height: AppSpacing.md),
+        IdentityVerifyCard(
+          title:
+              'Xác minh Bên B · ${PartyRole.partyB.businessLabel(session!.draft.templateId)}',
+          isMock: identityService.isMock,
+          consent: identityConsent,
+          onConsentChanged: (value) => setState(() => identityConsent = value),
+          busy: busy,
+          enabled: payment != null,
+          onVerify: identify,
+          onCancel: identityService.cancel,
+          actionLabel: 'Quét chip CCCD / Hộ chiếu Bên B',
+        ),
       ],
     );
   }

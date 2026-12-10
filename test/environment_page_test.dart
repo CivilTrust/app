@@ -35,9 +35,8 @@ void main() {
           ),
         ),
       );
-      // Users self-declare details by default; NFC tooling stays hidden.
-      expect(find.text('Kiểm tra NFC readiness'), findsNothing);
-      expect(find.text('NFC chưa sẵn sàng'), findsNothing);
+      // Default mode is verifiedNative (NFC-only).
+      expect(find.text('Kiểm tra NFC readiness'), findsOneWidget);
       expect(find.textContaining('private-capability'), findsNothing);
       await tester.ensureVisible(find.text('Kiểm tra kết nối'));
       await tester.tap(find.text('Kiểm tra kết nối'));

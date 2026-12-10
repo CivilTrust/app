@@ -39,8 +39,7 @@ import '../signing/signing_context.dart';
 import 'contract_template.dart';
 import 'contract_template_service.dart';
 import 'agreement_validator.dart';
-import '../legal/legal_pages.dart';
-import '../identity/identity_form.dart';
+import '../identity/identity_verify_card.dart';
 import '../../core/models/identity_profile.dart';
 
 class CreateAgreementPage extends StatefulWidget {
@@ -53,6 +52,8 @@ class CreateAgreementPage extends StatefulWidget {
     this.vaultUnlocked = false,
     this.vault,
     this.onUnlockVault,
+    this.backController,
+    this.templateTrigger,
     super.key,
   });
   final AppConfig config;
@@ -69,6 +70,8 @@ class CreateAgreementPage extends StatefulWidget {
   final bool vaultUnlocked;
   final AgreementVault? vault;
   final Future<bool> Function()? onUnlockVault;
+  final TabBackController? backController;
+  final ValueNotifier<String?>? templateTrigger;
 
   @override
   State<CreateAgreementPage> createState() => _CreateAgreementPageState();
@@ -149,6 +152,8 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.backController?.onBack = _handleBack;
+    widget.templateTrigger?.addListener(_onTemplateTrigger);
     _vaultWasOpened = vaultReady;
     widget.vault?.addListener(_vaultChanged);
     final saved = widget.initialForm;
@@ -177,8 +182,29 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     if (state != AppLifecycleState.resumed) identityService.cancel();
   }
 
+  void _onTemplateTrigger() {
+    final id = widget.templateTrigger?.value;
+    if (id == null || !mounted) return;
+    widget.templateTrigger!.value = null;
+    try {
+      selectTemplate(templateService.byId(id));
+    } catch (_) {}
+  }
+
+  bool _handleBack() {
+    if (stage > 0 && stage < 4) {
+      setState(() => stage--);
+      return true;
+    }
+    return false;
+  }
+
   @override
   void dispose() {
+    if (widget.backController?.onBack == _handleBack) {
+      widget.backController?.onBack = null;
+    }
+    widget.templateTrigger?.removeListener(_onTemplateTrigger);
     WidgetsBinding.instance.removeObserver(this);
     widget.vault?.removeListener(_vaultChanged);
     identityService.dispose();
@@ -695,74 +721,31 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     ],
   );
 
-  Widget _identityStep() => SectionCard(
-    title:
-        'Thông tin của ${creatorRole.label} · ${creatorRole.businessLabel(selectedTemplate!.id)}',
-    icon: Icons.badge_outlined,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TrustNotice(
-          tone: identityService.isManual ? AppTone.info : AppTone.warning,
-          title: identityService.isManual
-              ? 'Nhập thông tin theo giấy tờ tùy thân'
-              : identityService.isMock
-              ? 'Đang sử dụng dữ liệu mô phỏng'
-              : 'NFC chưa sẵn sàng',
-          message: identityService.notice,
-        ),
-        const SizedBox(height: 12),
-        IdentityDataNotice(mock: identityService.isMock),
-        const SizedBox(height: 4),
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          value: identityConsent,
-          onChanged: (value) =>
-              setState(() => identityConsent = value ?? false),
-          title: Text(
-            identityService.isManual
-                ? 'Tôi đã đọc thông báo trên và đồng ý cho xử lý thông tin cá nhân để lập hợp đồng'
-                : identityService.isMock
-                ? 'Tôi đã đọc thông báo trên và đồng ý cho xử lý dữ liệu căn cước (mô phỏng) để lập hợp đồng'
-                : 'Tôi đồng ý bắt đầu kiểm tra khả năng NFC (chưa đọc CCCD thật)',
-          ),
-          subtitle: const Text(
-            'Đồng ý này tách biệt với việc đồng ý nội dung hợp đồng.',
-          ),
-          controlAffinity: ListTileControlAffinity.leading,
-        ),
-        const SizedBox(height: 12),
-        if (identityService.isManual)
-          IdentityForm(
-            key: ValueKey('identity-$ceremonyId'),
-            enabled: identityConsent && !busy,
-            vault: widget.vault,
-            initial: profileA,
-            confirmLabel: 'Xác nhận thông tin và tiếp tục',
-            onConfirmed: (profile) => readIdentity(profile),
-          )
-        else ...[
-          FilledButton.icon(
-            onPressed: busy || !identityConsent ? null : readIdentity,
-            icon: const Icon(Icons.nfc),
-            label: Text(
-              identityService.isMock
-                  ? 'Quét CCCD mock của ${creatorRole.label}'
-                  : 'Kiểm tra NFC ${creatorRole.label}',
-            ),
-          ),
-          if (busy)
-            TextButton(
-              onPressed: identityService.cancel,
-              child: const Text('Hủy đọc danh tính'),
-            ),
-        ],
-        TextButton(
+  Widget _identityStep() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      IdentityVerifyCard(
+        title:
+            'Xác minh ${creatorRole.label} · ${creatorRole.businessLabel(selectedTemplate!.id)}',
+        isMock: identityService.isMock,
+        consent: identityConsent,
+        onConsentChanged: (value) => setState(() => identityConsent = value),
+        busy: busy,
+        onVerify: () => readIdentity(),
+        onCancel: identityService.cancel,
+        actionLabel: identityService.isMock
+            ? 'Quét CCCD mô phỏng (${creatorRole.label})'
+            : 'Quét chip CCCD / Hộ chiếu (${creatorRole.label})',
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
           onPressed: () => setState(() => stage = 0),
-          child: const Text('Chọn lại mẫu'),
+          child: const Text('← Chọn lại mẫu'),
         ),
-      ],
-    ),
+      ),
+    ],
   );
 
   Widget _detailsStep() {

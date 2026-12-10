@@ -10,14 +10,14 @@ void main() {
 
     expect(find.text('Trang chủ'), findsOneWidget);
     expect(find.text('Kiểm chứng'), findsOneWidget);
-    expect(find.textContaining('Chế độ kiểm chứng trên Web'), findsOneWidget);
+    expect(find.text('Kiểm chứng hợp đồng'), findsOneWidget);
 
     expect(find.text('Tạo mới'), findsNothing);
     expect(find.text('Tham gia'), findsNothing);
     expect(find.text('Hồ sơ'), findsNothing);
     expect(find.text('Tạo hợp đồng'), findsNothing);
 
-    await tester.tap(find.text('Kiểm chứng gói bằng chứng'));
+    await tester.tap(find.text('Mở Kiểm chứng'));
     await tester.pumpAndSettle();
 
     expect(find.byType(VerifyBundlePage), findsOneWidget);

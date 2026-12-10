@@ -12,7 +12,7 @@ class AppConfig {
     this.receiptSigner = '',
     this.environment = 'local',
     this.notaryEnabled = true,
-    this.identityMode = IdentityMode.manual,
+    this.identityMode = IdentityMode.verifiedNative,
     this.legalContactEmail = '',
   });
 
@@ -48,7 +48,10 @@ class AppConfig {
       defaultValue: true,
     ),
     identityMode: IdentityMode.parse(
-      const String.fromEnvironment('IDENTITY_MODE', defaultValue: 'manual'),
+      const String.fromEnvironment(
+        'IDENTITY_MODE',
+        defaultValue: 'verified-native',
+      ),
     ),
     legalContactEmail: const String.fromEnvironment('LEGAL_CONTACT_EMAIL'),
   );

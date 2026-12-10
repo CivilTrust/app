@@ -2,6 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../ui/app_theme.dart';
 
+/// Allows a tab's inner multi-step flow to intercept system Back presses
+/// before the root scaffold pops tabs or exits the app.
+class TabBackController {
+  bool Function()? onBack;
+
+  bool handleBack() => onBack?.call() ?? false;
+}
+
 class FlowHeader extends StatelessWidget {
   const FlowHeader({required this.title, required this.subtitle, super.key});
   final String title;
@@ -9,16 +17,17 @@ class FlowHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 20),
+    padding: const EdgeInsets.only(bottom: AppSpacing.md),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(title, style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpacing.xs),
         Text(
           subtitle,
-          style: Theme.of(context).textTheme.bodyLarge
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     ),
@@ -128,7 +137,7 @@ class SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(20),
+      padding: AppLayout.cardPadding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -136,20 +145,21 @@ class SectionCard extends StatelessWidget {
             Row(
               children: [
                 if (icon != null)
-                  Icon(icon, color: Theme.of(context).colorScheme.primary),
-                if (icon != null) const SizedBox(width: 8),
+                  Icon(
+                    icon,
+                    size: 19,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                if (icon != null) const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
                     title!,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
           ],
           child,
         ],
@@ -264,32 +274,32 @@ class TrustNotice extends StatelessWidget {
     container: true,
     label: title,
     child: Container(
-      padding: const EdgeInsets.all(14),
+      padding: AppLayout.compactPadding,
       decoration: BoxDecoration(
         color: tone.bg(context),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadius.medium,
         border: Border.all(color: tone.bd(context)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(tone.icon, color: tone.fg(context)),
-          const SizedBox(width: 10),
+          Icon(tone.icon, size: 18, color: tone.fg(context)),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
-                  style: TextStyle(
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: tone.fg(context),
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Text(
                   message,
-                  style: TextStyle(
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
@@ -328,22 +338,25 @@ class StatusMessage extends StatelessWidget {
     liveRegion: true,
     child: Container(
       width: double.infinity,
-      margin: const EdgeInsets.symmetric(vertical: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      margin: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
       decoration: BoxDecoration(
         color: tone.bg(context),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppRadius.medium,
         border: Border.all(color: tone.bd(context)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(tone.icon, size: 20, color: tone.fg(context)),
-          const SizedBox(width: 8),
+          Icon(tone.icon, size: 18, color: tone.fg(context)),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
               message,
-              style: TextStyle(
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: tone.fg(context),
                 fontWeight: FontWeight.w600,
               ),

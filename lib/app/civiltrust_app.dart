@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../ui/app_theme.dart';
@@ -98,6 +99,10 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
   late final watcher = WorkspaceWatcher(workspace);
   int _announced = 0;
   late int index;
+  final List<int> _tabHistory = [];
+  final _createBack = TabBackController();
+  final _joinBack = TabBackController();
+  final _templateTrigger = ValueNotifier<String?>(null);
   final _bodyKey = GlobalKey(debugLabel: 'civiltrust-body');
 
   @override
@@ -140,6 +145,48 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
       _verifyTab => '/verify',
       _ => '/home',
     };
+  }
+
+  void _switchTab(int target) {
+    if (target == index) return;
+    _tabHistory.remove(target);
+    _tabHistory.add(index);
+    if (_tabHistory.length > 10) {
+      _tabHistory.removeAt(0);
+    }
+    setState(() => index = target);
+    if (kIsWeb) {
+      replaceHashRoute(
+        _fragmentForTab(target, verificationOnly: widget.verificationOnly),
+      );
+    }
+  }
+
+  void _handleBack() {
+    if (!widget.verificationOnly) {
+      if (index == _createTab && _createBack.handleBack()) return;
+      if (index == _joinTab && _joinBack.handleBack()) return;
+    }
+    if (_tabHistory.isNotEmpty) {
+      final previous = _tabHistory.removeLast();
+      setState(() => index = previous);
+      if (kIsWeb) {
+        replaceHashRoute(
+          _fragmentForTab(previous, verificationOnly: widget.verificationOnly),
+        );
+      }
+      return;
+    }
+    if (index != _homeTab) {
+      setState(() => index = _homeTab);
+      if (kIsWeb) {
+        replaceHashRoute(
+          _fragmentForTab(_homeTab, verificationOnly: widget.verificationOnly),
+        );
+      }
+      return;
+    }
+    SystemNavigator.pop();
   }
 
   void changed() {
@@ -290,6 +337,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
     watcher.removeListener(_watcherChanged);
     watcher.dispose();
     WidgetsBinding.instance.removeObserver(this);
+    _templateTrigger.dispose();
     vault.dispose();
     workspaceRepository.close();
     super.dispose();
@@ -418,14 +466,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
       issues: issues,
       onDetails: openTools,
     );
-    void go(int tab) {
-      setState(() => index = tab);
-      if (kIsWeb) {
-        replaceHashRoute(
-          _fragmentForTab(tab, verificationOnly: widget.verificationOnly),
-        );
-      }
-    }
+    void go(int tab) => _switchTab(tab);
     final pages = widget.verificationOnly
         ? [
             HomePage(
@@ -444,6 +485,10 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
               onJoin: () => go(_joinTab),
               onRecords: () => go(_recordsTab),
               onVerify: () => go(_verifyTab),
+              onSelectTemplate: (templateId) {
+                _templateTrigger.value = templateId;
+                go(_createTab);
+              },
               mockIdentity: config.identityMode == IdentityMode.mock,
             ),
             issues.isNotEmpty
@@ -455,12 +500,15 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
                     vaultUnlocked: vault.unlocked,
                     onPrepared: prepared,
                     onSaveForm: saveForm,
+                    backController: _createBack,
+                    templateTrigger: _templateTrigger,
                   ),
             issues.isNotEmpty
                 ? unavailable('tham gia ký')
                 : JoinAgreementPage(
                     config: config,
                     onWorkspaceInvite: joinWorkspace,
+                    backController: _joinBack,
                   ),
             WorkspaceHistoryPage(
               service: workspace,
@@ -483,24 +531,22 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
         child: IndexedStack(index: index, children: pages),
       ),
     );
-    void select(int value) {
-      setState(() => index = value);
-      if (kIsWeb) {
-        replaceHashRoute(
-          _fragmentForTab(value, verificationOnly: widget.verificationOnly),
-        );
-      }
-    }
-    return Title(
-      title: watcher.unread == 0
-          ? 'CivilTrust'
-          : '(${watcher.unread}) CivilTrust',
-      color: AppColors.primary,
-      child: Scaffold(
-        appBar: AppBar(
-          toolbarHeight: 64,
-          titleSpacing: 16,
-          title: const _BrandTitle(),
+    void select(int value) => _switchTab(value);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Title(
+        title: watcher.unread == 0
+            ? 'CivilTrust'
+            : '(${watcher.unread}) CivilTrust',
+        color: AppColors.primary,
+        child: Scaffold(
+          appBar: AppBar(
+            toolbarHeight: 56,
+            titleSpacing: AppSpacing.lg,
+            title: const _BrandTitle(),
           actions: [
             if (widget.onCycleTheme != null)
               IconButton(
@@ -635,6 +681,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
                     ),
                 ],
               ),
+        ),
       ),
     );
   }
@@ -644,51 +691,42 @@ class _BrandTitle extends StatelessWidget {
   const _BrandTitle();
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [AppColors.primary, AppColors.accent],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [AppColors.primary, AppColors.accent],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: AppRadius.small,
           ),
-          borderRadius: BorderRadius.circular(10),
+          child: const Icon(
+            Icons.verified_user_outlined,
+            color: Colors.white,
+            size: 18,
+          ),
         ),
-        child: const Icon(
-          Icons.verified_user_outlined,
-          color: Colors.white,
-          size: 22,
-        ),
-      ),
-      const SizedBox(width: 10),
-      const Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'CivilTrust',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: AppColors.primary,
-              ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(
+            'CivilTrust',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: scheme.primary,
             ),
-            Text(
-              'Hợp đồng điện tử có thể kiểm chứng',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
-            ),
-          ],
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 /// Shown instead of a signing flow when the deployment is misconfigured, so

@@ -23,8 +23,7 @@ import '../payment/payment_qr_card.dart';
 import '../sessions/invite_url.dart';
 import 'workflow_rules.dart';
 import 'workspace_overview.dart';
-import '../identity/identity_form.dart';
-import '../../core/models/identity_profile.dart';
+import '../identity/identity_verify_card.dart';
 import 'contract_reader_page.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/notifier.dart';
@@ -460,40 +459,6 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
     ];
   }
 
-  bool editingProfile = false;
-
-  Widget _ownIdentity(PartyRole role, {required bool editable}) {
-    final profile = widget.service.identityProfileOf(record);
-    if (profile == null || editingProfile) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: IdentityForm(
-          enabled: !busy,
-          vault: widget.service.vault,
-          initial: profile,
-          confirmLabel: 'Xác nhận thông tin của tôi',
-          onConfirmed: confirmProfile,
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: IdentityProfileCard(
-        profile: profile,
-        role: role.label,
-        onEdit: editable && !busy
-            ? () => setState(() => editingProfile = true)
-            : null,
-      ),
-    );
-  }
-
-  Future<void> confirmProfile(IdentityProfile profile) async {
-    await widget.service.setIdentityProfile(widget.localId, profile);
-    if (!mounted) return;
-    setState(() => editingProfile = false);
-  }
-
   Future<void> readRecipient() => run(() async {
     final value = await identity.identify(
       context: IdentityContext.create(
@@ -738,51 +703,23 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                   const Text(
                     'A kiểm tra/sửa tài khoản nhận trước khi duyệt. Đây không phải xác nhận quyền sở hữu tài khoản từ ngân hàng.',
                   ),
-                  if (payerProposal && identity.isManual) ...[
-                    IdentityDataNotice(mock: false),
-                    CheckboxListTile(
-                      value: consent,
-                      onChanged: busy
-                          ? null
-                          : (v) => setState(() => consent = v ?? false),
-                      title: const Text(
-                        'Tôi đồng ý cho xử lý thông tin cá nhân của tôi để lập hợp đồng này.',
-                      ),
+                  if (payerProposal) ...[
+                    IdentityVerifyCard(
+                      title: 'Xác minh danh tính Bên A',
+                      isMock: identity.isMock,
+                      consent: consent,
+                      onConsentChanged: (v) => setState(() => consent = v),
+                      busy: busy,
+                      onVerify: readRecipient,
+                      actionLabel: 'Quét chip CCCD / Hộ chiếu Bên A',
                     ),
-                    _ownIdentity(role, editable: true),
-                    if (widget.service.identityProfileOf(local) != null &&
-                        !editingProfile)
-                      OutlinedButton(
-                        onPressed: busy || !consent ? null : readRecipient,
-                        child: const Text(
-                          'Dùng thông tin này cho hợp đồng, rồi điền tài khoản',
+                    if (recipientPreview != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.sm),
+                        child: StatusMessage(
+                          'Đã xác minh: ${recipientPreview!.displayName} · ${recipientPreview!.documentNumberMasked}',
+                          tone: AppTone.success,
                         ),
-                      ),
-                    if (recipientPreview != null)
-                      SelectableText(
-                        'Đã xác nhận: ${recipientPreview!.displayName} · ${recipientPreview!.documentNumberMasked} · tự khai',
-                      ),
-                  ],
-                  if (payerProposal && !identity.isManual) ...[
-                    IdentityDataNotice(mock: identity.isMock),
-                    CheckboxListTile(
-                      value: consent,
-                      onChanged: busy
-                          ? null
-                          : (v) => setState(() => consent = v ?? false),
-                      title: const Text(
-                        'Tôi đồng ý đọc danh tính mock của A; chưa có NFC thật.',
-                      ),
-                    ),
-                    OutlinedButton(
-                      onPressed: busy || !consent ? null : readRecipient,
-                      child: const Text(
-                        'Đọc CCCD mock của A trước khi điền tài khoản',
-                      ),
-                    ),
-                    if (recipientPreview != null)
-                      SelectableText(
-                        'Danh tính A: ${recipientPreview!.displayName} · ${recipientPreview!.documentNumberMasked}',
                       ),
                   ],
                   ..._recipientFields(payerProposal),
@@ -871,40 +808,25 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                   ? null
                   : const Text('Đọc hết toàn văn trước để mở ô này.'),
             ),
-            IdentityDataNotice(mock: identity.isMock),
-            if (identity.isManual)
-              _ownIdentity(
-                role,
-                // Creator (and A in a B proposal) is bound to the details
-                // frozen into the draft; changing them needs a new proposal.
-                editable:
-                    role != WorkflowRules.creator(current.draft) &&
-                    !(payerProposal && role == PartyRole.partyA),
-              ),
             CheckboxListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
               value: consent,
-              onChanged: (v) => setState(() => consent = v ?? false),
+              onChanged: busy ? null : (v) => setState(() => consent = v ?? false),
               title: Text(
-                identity.isManual
-                    ? 'Thông tin cá nhân bên trên là đúng và tôi đồng ý dùng để ký hợp đồng này.'
-                    : 'Tôi đồng ý đọc mới danh tính mô phỏng cho lần ký này.',
+                identity.isMock
+                    ? 'Đồng ý quét danh tính mô phỏng để ký hợp đồng.'
+                    : 'Đồng ý quét chip CCCD / Hộ chiếu (NFC) để ký hợp đồng.',
               ),
             ),
-            FilledButton(
-              onPressed:
-                  readToEnd &&
-                      reviewed &&
-                      consent &&
-                      (!identity.isManual ||
-                          (widget.service.identityProfileOf(local) != null &&
-                              !editingProfile))
+            const SizedBox(height: AppSpacing.sm),
+            FilledButton.icon(
+              onPressed: readToEnd && reviewed && consent && !busy
                   ? () => confirmAndAct(WorkflowAction.sign)
                   : null,
-              child: Text(
-                identity.isManual
-                    ? '${role.label} ký hợp đồng'
-                    : '${role.label} đọc danh tính mới và ký',
-              ),
+              icon: const Icon(Icons.nfc),
+              label: Text('${role.label} quét chip & ký hợp đồng'),
             ),
           ],
           if (current.partyA != null && current.partyB != null) ...[
