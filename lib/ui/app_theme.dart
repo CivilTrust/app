@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
 
+/// Brand artwork. The mark is the logo without the wordmark, on a
+/// transparent background so it works on light and dark surfaces.
+abstract final class AppBrand {
+  static const markAsset = 'assets/brand/civiltrust_mark.png';
+}
+
 /// Design tokens for CivilTrust. Colors are chosen for WCAG AA contrast on
 /// light and dark surfaces; status tones are kept distinct so a legal notice,
 /// simulated data and an error never share the same visual treatment.

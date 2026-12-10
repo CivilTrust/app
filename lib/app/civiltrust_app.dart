@@ -695,22 +695,12 @@ class _BrandTitle extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
-        Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppColors.primary, AppColors.accent],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: AppRadius.small,
-          ),
-          child: const Icon(
-            Icons.verified_user_outlined,
-            color: Colors.white,
-            size: 18,
-          ),
+        Image.asset(
+          AppBrand.markAsset,
+          width: 32,
+          height: 32,
+          filterQuality: FilterQuality.medium,
+          semanticLabel: 'CivilTrust',
         ),
         const SizedBox(width: AppSpacing.sm),
         Expanded(
