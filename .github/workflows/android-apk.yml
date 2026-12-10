@@ -6,6 +6,19 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      coordinator_url:
+        description: HTTPS coordinator base URL baked into the APK
+        default: https://civiltrust-app.cdzungx.workers.dev/coordinator
+      notary_url:
+        description: HTTPS notary base URL baked into the APK
+        default: https://civiltrust-service.cdzungx.workers.dev
+      registry_contract:
+        description: CivilTrustRegistry address on Arbitrum Sepolia (empty = not configured)
+        default: ''
+      sct_batch_signer:
+        description: Public batch signer address of that deployment (empty = not configured)
+        default: ''
 
 permissions:
   contents: read
@@ -48,7 +61,23 @@ jobs:
         run: flutter test --no-pub
 
       - name: Build release APK
-        run: flutter build apk --release --no-pub
+        # A phone cannot reach "localhost", so bake the deployed HTTPS
+        # endpoints in. Only public URLs/addresses here, never private keys.
+        env:
+          COORDINATOR_URL: ${{ inputs.coordinator_url || 'https://civiltrust-app.cdzungx.workers.dev/coordinator' }}
+          NOTARY_URL: ${{ inputs.notary_url || 'https://civiltrust-service.cdzungx.workers.dev' }}
+          REGISTRY_CONTRACT: ${{ inputs.registry_contract || '0x0000000000000000000000000000000000000000' }}
+          SCT_BATCH_SIGNER: ${{ inputs.sct_batch_signer || '' }}
+        run: >
+          flutter build apk --release --no-pub
+          --dart-define=APP_ENV=staging
+          --dart-define=COORDINATOR_URL="$COORDINATOR_URL"
+          --dart-define=NOTARY_ENABLED=true
+          --dart-define=NOTARY_URL="$NOTARY_URL"
+          --dart-define=CHAIN_ID=421614
+          --dart-define=ARBITRUM_RPC_URL=https://sepolia-rollup.arbitrum.io/rpc
+          --dart-define=REGISTRY_CONTRACT="$REGISTRY_CONTRACT"
+          --dart-define=SCT_BATCH_SIGNER="$SCT_BATCH_SIGNER"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
