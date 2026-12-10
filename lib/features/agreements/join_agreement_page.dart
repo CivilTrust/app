@@ -231,12 +231,12 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
 
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+    padding: AppLayout.pagePadding,
     children: [
       const FlowHeader(
         title: 'Bên B tham gia ký',
         subtitle:
-            'Mở link an toàn, đọc hợp đồng, xác minh CCCD, ký và chuyển khoản.',
+            'Mở link mời, đọc hợp đồng, quét chip NFC và thực hiện chuyển khoản.',
       ),
       FlowProgress(
         current: step,
@@ -248,13 +248,9 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
           'Chờ A',
         ],
       ),
-      const SizedBox(height: 22),
+      const SizedBox(height: AppSpacing.md),
       if (busy) const LinearProgressIndicator(),
-      if (message.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: StatusMessage(message, tone: messageTone),
-        ),
+      if (message.isNotEmpty) StatusMessage(message, tone: messageTone),
       if (step == 0) _openStep(),
       if (step == 1) _readStep(),
       if (step == 2) _identityStep(),
@@ -438,26 +434,34 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
   Widget _waitingStep() => SectionCard(
     child: Column(
       children: [
-        const CircleAvatar(
-          radius: 32,
-          backgroundColor: Color(0xfffef3c7),
-          child: Icon(Icons.hourglass_top, color: Color(0xffb45309), size: 34),
+        CircleAvatar(
+          radius: 26,
+          backgroundColor: AppTone.warning.bg(context),
+          child: Icon(
+            Icons.hourglass_top,
+            color: AppTone.warning.fg(context),
+            size: 26,
+          ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppSpacing.md),
         Text(
           session?.payment == null
               ? 'Đang chờ Bên A xác nhận'
               : 'Bên A đã xác nhận nhận tiền',
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleLarge,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.xs),
         Text(
           session?.payment == null
-              ? 'Bên A sẽ kiểm tra tiền thực tế trong app ngân hàng, sau đó tạo PDF cuối và hồ sơ bằng chứng.'
-              : 'PDF/ZIP cuối không được lưu trên coordinator trong MVP. Hãy nhận hồ sơ ZIP trực tiếp từ Bên A.',
+              ? 'Bên A sẽ kiểm tra tiền thực tế, sau đó tạo PDF cuối và gói hồ sơ bằng chứng.'
+              : 'Hãy nhận gói hồ sơ ZIP/.ctbundle trực tiếp từ Bên A.',
           textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.md),
         OutlinedButton.icon(
           onPressed: busy ? null : refreshCompletion,
           icon: const Icon(Icons.refresh),

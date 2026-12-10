@@ -131,10 +131,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hợp đồng vay tiền'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byType(CheckboxListTile).first,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.ensureVisible(find.byType(CheckboxListTile).first);
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(CheckboxListTile).first);
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Quét CCCD mô phỏng (Bên A)'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.ensureVisible(find.text('Quét CCCD mô phỏng (Bên A)'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Quét CCCD mô phỏng (Bên A)'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(

@@ -207,11 +207,11 @@ class _WorkspaceHistoryPageState extends State<WorkspaceHistoryPage> {
               .compareTo(rank(b.summary?.overview.bucket));
         });
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      padding: AppLayout.pagePadding,
       children: [
         const FlowHeader(
           title: 'Hợp đồng của tôi',
-          subtitle: 'Lưu mã hóa trên thiết bị này. Mở từng hồ sơ để làm mới trạng thái mới nhất.',
+          subtitle: 'Lưu mã hóa trên thiết bị. Mở hồ sơ để đồng bộ trạng thái.',
         ),
         if (busy) const LinearProgressIndicator(),
         if (message.isNotEmpty) StatusMessage(message, tone: messageTone),
@@ -220,7 +220,8 @@ class _WorkspaceHistoryPageState extends State<WorkspaceHistoryPage> {
             child: EmptyState(
               icon: Icons.lock_outline,
               title: 'Kho hợp đồng đang khóa',
-              message: 'Mở bằng mật khẩu kho trên cùng trình duyệt. Đổi thiết bị thì nhập gói khôi phục mã hóa.',
+              message:
+                  'Mở bằng mật khẩu kho trên thiết bị này hoặc nhập gói khôi phục.',
               action: FilledButton.icon(
                 onPressed: busy
                     ? null
@@ -235,13 +236,10 @@ class _WorkspaceHistoryPageState extends State<WorkspaceHistoryPage> {
         ] else ...[
           if (count(RecordBucket.action) > 0)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: TrustNotice(
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              child: StatusMessage(
+                'Có ${count(RecordBucket.action)} hợp đồng đang chờ bạn xử lý.',
                 tone: AppTone.info,
-                title:
-                    'Bạn có ${count(RecordBucket.action)} hợp đồng cần xử lý',
-                message:
-                    'Các hợp đồng này đang chờ bạn thực hiện bước tiếp theo.',
               ),
             ),
           TextField(

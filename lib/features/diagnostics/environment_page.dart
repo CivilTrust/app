@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/environment_check.dart';
 import '../../app/flow_widgets.dart';
+import '../../ui/app_theme.dart';
 import 'connectivity_service.dart';
 import '../payment/vietqr_preview_page.dart';
 import '../identity/nfc_readiness_page.dart';
@@ -59,7 +60,7 @@ class _EnvironmentPageState extends State<EnvironmentPage> {
       isWeb: widget.pageUri != null || kIsWeb,
     );
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: AppLayout.pagePadding,
       children: [
         const FlowHeader(
           title: 'Kiểm tra trước khi demo',

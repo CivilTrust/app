@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/flow_widgets.dart';
+import '../../ui/app_theme.dart';
 import 'csca_trust_store_loader.dart';
 import 'icao_pkd_parser.dart';
 import 'identity_service.dart';
@@ -59,10 +60,10 @@ class _NfcReadinessPageState extends State<NfcReadinessPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('NFC readiness · G0/G1')),
     body: ListView(
-      padding: const EdgeInsets.all(20),
+      padding: AppLayout.pagePadding,
       children: [
-        TrustNotice(title: 'Chưa xác thực CCCD thật', message: service.notice),
-        const SizedBox(height: 16),
+        TrustNotice(title: 'Trạng thái NFC', message: service.notice),
+        const SizedBox(height: AppSpacing.md),
         SectionCard(
           title: 'Các điều kiện còn thiếu',
           icon: Icons.nfc,

@@ -3,6 +3,7 @@ import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/flow_widgets.dart';
+import '../../ui/app_theme.dart';
 import '../../core/config/app_config.dart';
 import '../../core/crypto/hash_service.dart';
 import '../identity/csca_trust_store_loader.dart';
@@ -202,41 +203,34 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
         (widget.config.notaryEnabled || widget.config.hasRegistry);
     final hasProof = bundle?.evidence.merkleProof != null;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+      padding: AppLayout.pagePadding,
       children: [
         const FlowHeader(
           title: 'Kiểm chứng hồ sơ',
           subtitle:
-              'Kiểm tra cục bộ từng lớp bằng chứng. Tệp hợp đồng không được upload lên máy chủ.',
+              'Kiểm tra cục bộ chữ ký và toàn vẹn tệp. Tệp hợp đồng không upload lên máy chủ.',
         ),
         SectionCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const TrustNotice(
-                title: 'Không phải kết luận pháp lý',
-                message:
-                    'Kết quả dưới đây chỉ mô tả phép kiểm kỹ thuật đã thực sự chạy. '
-                    'CivilTrust không phải dịch vụ công chứng.',
-              ),
-              const SizedBox(height: 16),
               FilledButton.icon(
                 onPressed: busy ? null : verify,
                 icon: const Icon(Icons.folder_zip),
-                label: const Text('Chọn hồ sơ CivilTrust ZIP'),
+                label: const Text('Chọn hồ sơ CivilTrust ZIP / CTBundle'),
               ),
               if (canCheckOnline) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.sm),
                 OutlinedButton.icon(
                   onPressed: busy ? null : verifyOnline,
                   icon: const Icon(Icons.verified_user_outlined),
                   label: const Text(
-                    'Kiểm tra thêm với Notary & Blockchain (chỉ gửi mã băm)',
+                    'Đối chiếu Notary & Blockchain (chỉ gửi mã băm)',
                   ),
                 ),
               ],
               if (hasProof) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 OutlinedButton.icon(
                   onPressed: busy ? null : saveUpdatedZip,
                   icon: const Icon(Icons.download_outlined),
@@ -244,22 +238,19 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
                 ),
               ],
               if (busy) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 const LinearProgressIndicator(),
               ],
               if (error != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+                const SizedBox(height: AppSpacing.sm),
+                StatusMessage(error!, tone: AppTone.danger),
               ],
               if (onlineNote != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm),
                 StatusMessage(onlineNote!),
               ],
               if (documentHash != null) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: AppSpacing.md),
                 SelectableText(
                   'Hash PDF: $documentHash',
                   style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
@@ -269,7 +260,7 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
           ),
         ),
         if (results.isNotEmpty) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           SectionCard(
             title: 'Kết quả theo từng lớp',
             icon: Icons.fact_check_outlined,
@@ -279,7 +270,7 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
           ),
         ],
         if (bundle != null) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           SectionCard(
             title: 'Đối chiếu số CCCD / Hộ chiếu với hồ sơ',
             icon: Icons.badge_outlined,

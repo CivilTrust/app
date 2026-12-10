@@ -17,7 +17,7 @@ class _ReadableColumn extends StatelessWidget {
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 760),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
+        padding: AppLayout.pagePadding,
         children: children,
       ),
     ),

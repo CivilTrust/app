@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/flow_widgets.dart';
+import '../../ui/app_theme.dart';
 import '../../core/ids/agreement_id.dart';
 import '../../core/models/agreement.dart';
 import '../agreements/agreement_validator.dart';
@@ -59,7 +60,7 @@ class _VietQrPreviewPageState extends State<VietQrPreviewPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Thử VietQR cục bộ')),
     body: ListView(
-      padding: const EdgeInsets.all(24),
+      padding: AppLayout.pagePadding,
       children: [
         const TrustNotice(
           title: 'Chỉ thử màn xem trước ngân hàng',

@@ -522,7 +522,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
     return Scaffold(
       appBar: AppBar(title: const Text('Chi tiết hợp đồng')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: AppLayout.pagePadding,
         children: [
           FlowHeader(
             title: current.draft.title,
@@ -541,11 +541,11 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                 local['lastSyncedAt']?.toString() ?? '',
               );
               return Container(
-                padding: const EdgeInsets.all(16),
+                padding: AppLayout.compactPadding,
                 decoration: BoxDecoration(
-                  color: tone.background,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: tone.border),
+                  color: tone.bg(context),
+                  borderRadius: AppRadius.large,
+                  border: Border.all(color: tone.bd(context)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

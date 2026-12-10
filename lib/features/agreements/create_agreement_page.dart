@@ -1251,15 +1251,15 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
   Widget _completedStep() => SectionCard(
     child: Column(
       children: [
-        const CircleAvatar(
-          radius: 34,
-          backgroundColor: Color(0xffd1fae5),
-          child: Icon(Icons.check, size: 38, color: Color(0xff047857)),
+        CircleAvatar(
+          radius: 26,
+          backgroundColor: AppTone.success.bg(context),
+          child: Icon(Icons.check, size: 28, color: AppTone.success.fg(context)),
         ),
-        const SizedBox(height: 14),
-        const Text(
+        const SizedBox(height: AppSpacing.md),
+        Text(
           'Hồ sơ đã được tạo',
-          style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+          style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 8),
         Text(
@@ -1342,18 +1342,18 @@ class _TemplateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     child: InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppRadius.large,
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.all(22),
+        padding: AppLayout.cardPadding,
         child: Row(
           children: [
             Container(
-              width: 62,
-              height: 62,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
                 color: AppColors.accentContainer,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: AppRadius.medium,
               ),
               child: Icon(
                 switch (template.kind) {
@@ -1363,23 +1363,25 @@ class _TemplateCard extends StatelessWidget {
                   ContractKind.deposit => Icons.handshake_outlined,
                 },
                 color: AppColors.accent,
-                size: 32,
+                size: 22,
               ),
             ),
-            const SizedBox(width: 18),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     template.title,
-                    style: const TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w800,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    template.subtitle,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(template.subtitle),
                 ],
               ),
             ),

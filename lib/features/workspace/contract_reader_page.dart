@@ -71,7 +71,7 @@ class _ContractReaderPageState extends State<ContractReaderPage> {
             thumbVisibility: true,
             child: SingleChildScrollView(
               controller: controller,
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+              padding: AppLayout.pagePadding,
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
@@ -85,13 +85,15 @@ class _ContractReaderPageState extends State<ContractReaderPage> {
                       ),
                       if (widget.code != null)
                         Padding(
-                          padding: const EdgeInsets.only(top: 4),
+                          padding: const EdgeInsets.only(top: AppSpacing.xs),
                           child: Text(
                             'Mã hồ sơ: ${widget.code}',
-                            style: const TextStyle(color: AppColors.inkMuted),
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.md),
                       SelectableText(
                         widget.text,
                         style: const TextStyle(fontSize: 16, height: 1.6),
