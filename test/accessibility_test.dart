@@ -49,7 +49,6 @@ void main() {
       phone(tester);
       await tester.pumpWidget(const CivilTrustApp());
       await tester.pumpAndSettle();
-      await openTab(tester, 'Tạo mới');
       await expectAccessible(tester);
     });
 
@@ -82,7 +81,6 @@ void main() {
   group('200% text size does not break layout', () {
     for (final tab in [
       'Trang chủ',
-      'Tạo mới',
       'Tham gia',
       'Hồ sơ',
       'Kiểm chứng',
@@ -94,7 +92,6 @@ void main() {
         // Nav labels may be hidden at large sizes; tap by icon order instead.
         final index = [
           'Trang chủ',
-          'Tạo mới',
           'Tham gia',
           'Hồ sơ',
           'Kiểm chứng',

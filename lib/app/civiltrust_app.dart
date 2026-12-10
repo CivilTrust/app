@@ -6,8 +6,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import '../ui/app_theme.dart';
 import '../ui/components.dart';
 import '../ui/notifier.dart';
+import '../app/app_shell_controller.dart';
 import '../app/flow_widgets.dart';
-import '../app/route_sync.dart';
 import '../core/formatting/display_formatters.dart';
 import '../features/workspace/workspace_watcher.dart';
 import '../features/home/home_page.dart';
@@ -98,95 +98,25 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
   late final workspace = WorkspaceService(vault, workspaceRepository);
   late final watcher = WorkspaceWatcher(workspace);
   int _announced = 0;
-  late int index;
-  final List<int> _tabHistory = [];
-  final _createBack = TabBackController();
-  final _joinBack = TabBackController();
-  final _templateTrigger = ValueNotifier<String?>(null);
+  late final AppShellController shell = AppShellController(
+    verificationOnly: widget.verificationOnly,
+    initialFragment: Uri.base.fragment,
+  );
   final _bodyKey = GlobalKey(debugLabel: 'civiltrust-body');
 
   @override
   void initState() {
     super.initState();
+    shell.addListener(changed);
     vault.addListener(changed);
     watcher.addListener(_watcherChanged);
     WidgetsBinding.instance.addObserver(this);
-    final fragment = Uri.base.fragment;
-    index = _tabFromFragment(fragment, verificationOnly: widget.verificationOnly);
-  }
-
-  static int _tabFromFragment(
-    String fragment, {
-    bool verificationOnly = false,
-  }) {
-    if (verificationOnly) {
-      return fragment == '/verify' ? 1 : 0;
-    }
-    if (fragment.startsWith('join=') || fragment == '/join') return _joinTab;
-    return switch (fragment) {
-      '/create' => _createTab,
-      '/records' => _recordsTab,
-      '/verify' => _verifyTab,
-      _ => _homeTab,
-    };
-  }
-
-  static String _fragmentForTab(
-    int tab, {
-    bool verificationOnly = false,
-  }) {
-    if (verificationOnly) {
-      return tab == 1 ? '/verify' : '/home';
-    }
-    return switch (tab) {
-      _createTab => '/create',
-      _joinTab => '/join',
-      _recordsTab => '/records',
-      _verifyTab => '/verify',
-      _ => '/home',
-    };
-  }
-
-  void _switchTab(int target) {
-    if (target == index) return;
-    _tabHistory.remove(target);
-    _tabHistory.add(index);
-    if (_tabHistory.length > 10) {
-      _tabHistory.removeAt(0);
-    }
-    setState(() => index = target);
-    if (kIsWeb) {
-      replaceHashRoute(
-        _fragmentForTab(target, verificationOnly: widget.verificationOnly),
-      );
-    }
   }
 
   void _handleBack() {
-    if (!widget.verificationOnly) {
-      if (index == _createTab && _createBack.handleBack()) return;
-      if (index == _joinTab && _joinBack.handleBack()) return;
+    if (!shell.handleBack()) {
+      SystemNavigator.pop();
     }
-    if (_tabHistory.isNotEmpty) {
-      final previous = _tabHistory.removeLast();
-      setState(() => index = previous);
-      if (kIsWeb) {
-        replaceHashRoute(
-          _fragmentForTab(previous, verificationOnly: widget.verificationOnly),
-        );
-      }
-      return;
-    }
-    if (index != _homeTab) {
-      setState(() => index = _homeTab);
-      if (kIsWeb) {
-        replaceHashRoute(
-          _fragmentForTab(_homeTab, verificationOnly: widget.verificationOnly),
-        );
-      }
-      return;
-    }
-    SystemNavigator.pop();
   }
 
   void changed() {
@@ -333,11 +263,12 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
 
   @override
   void dispose() {
+    shell.removeListener(changed);
+    shell.dispose();
     vault.removeListener(changed);
     watcher.removeListener(_watcherChanged);
     watcher.dispose();
     WidgetsBinding.instance.removeObserver(this);
-    _templateTrigger.dispose();
     vault.dispose();
     workspaceRepository.close();
     super.dispose();
@@ -427,8 +358,6 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
     await openRecord(local['localId'] as String);
   }
 
-  static const _homeTab = 0, _createTab = 1, _joinTab = 2, _recordsTab = 3;
-  static const _verifyTab = 4;
   static const _webDestinations = [
     (Icons.home_outlined, Icons.home, 'Trang chủ', 'Trang chủ'),
     (Icons.verified_outlined, Icons.verified, 'Kiểm chứng', 'Kiểm chứng'),
@@ -437,8 +366,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
   List<(IconData, IconData, String, String)> get _activeDestinations =>
       widget.verificationOnly ? _webDestinations : _destinations;
   static const _destinations = [
-    (Icons.home_outlined, Icons.home, 'Trang chủ', 'Trang chủ'),
-    (Icons.add_box_outlined, Icons.add_box, 'Tạo mới', 'Tạo hợp đồng'),
+    (Icons.home_outlined, Icons.home, 'Trang chủ', 'Trang chủ & Tạo hợp đồng'),
     (Icons.qr_code_scanner, Icons.qr_code_scanner, 'Tham gia', 'Tham gia ký'),
     (Icons.folder_open_outlined, Icons.folder_open, 'Hồ sơ', 'Hồ sơ hợp đồng'),
     (Icons.verified_outlined, Icons.verified, 'Kiểm chứng', 'Kiểm chứng'),
@@ -466,7 +394,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
       issues: issues,
       onDetails: openTools,
     );
-    void go(int tab) => _switchTab(tab);
+    void go(int tab) => shell.goTo(tab);
     final pages = widget.verificationOnly
         ? [
             HomePage(
@@ -480,17 +408,6 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
             VerifyBundlePage(config: config),
           ]
         : [
-            HomePage(
-              onCreate: () => go(_createTab),
-              onJoin: () => go(_joinTab),
-              onRecords: () => go(_recordsTab),
-              onVerify: () => go(_verifyTab),
-              onSelectTemplate: (templateId) {
-                _templateTrigger.value = templateId;
-                go(_createTab);
-              },
-              mockIdentity: config.identityMode == IdentityMode.mock,
-            ),
             issues.isNotEmpty
                 ? unavailable('tạo hợp đồng')
                 : CreateAgreementPage(
@@ -500,15 +417,21 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
                     vaultUnlocked: vault.unlocked,
                     onPrepared: prepared,
                     onSaveForm: saveForm,
-                    backController: _createBack,
-                    templateTrigger: _templateTrigger,
+                    backController: shell.backControllerFor(
+                      AppShellController.homeTab,
+                    ),
+                    onJoin: () => go(AppShellController.joinTab),
+                    onRecords: () => go(AppShellController.recordsTab),
+                    onVerify: () => go(AppShellController.verifyTab),
                   ),
             issues.isNotEmpty
                 ? unavailable('tham gia ký')
                 : JoinAgreementPage(
                     config: config,
                     onWorkspaceInvite: joinWorkspace,
-                    backController: _joinBack,
+                    backController: shell.backControllerFor(
+                      AppShellController.joinTab,
+                    ),
                   ),
             WorkspaceHistoryPage(
               service: workspace,
@@ -528,10 +451,10 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
       key: _bodyKey,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1060),
-        child: IndexedStack(index: index, children: pages),
+        child: IndexedStack(index: shell.currentTab, children: pages),
       ),
     );
-    void select(int value) => _switchTab(value);
+    void select(int value) => shell.goTo(value);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -645,7 +568,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
             ? Row(
                 children: [
                   NavigationRail(
-                    selectedIndex: index,
+                    selectedIndex: shell.currentTab,
                     onDestinationSelected: select,
                     extended: extended,
                     labelType: extended
@@ -669,7 +592,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
         bottomNavigationBar: useRail
             ? null
             : NavigationBar(
-                selectedIndex: index,
+                selectedIndex: shell.currentTab,
                 onDestinationSelected: select,
                 destinations: [
                   for (final d in _activeDestinations)

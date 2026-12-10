@@ -40,6 +40,7 @@ import 'contract_template.dart';
 import 'contract_template_service.dart';
 import 'agreement_validator.dart';
 import '../identity/identity_verify_card.dart';
+import '../legal/legal_pages.dart';
 import '../../core/models/identity_profile.dart';
 
 class CreateAgreementPage extends StatefulWidget {
@@ -54,6 +55,9 @@ class CreateAgreementPage extends StatefulWidget {
     this.onUnlockVault,
     this.backController,
     this.templateTrigger,
+    this.onJoin,
+    this.onRecords,
+    this.onVerify,
     super.key,
   });
   final AppConfig config;
@@ -72,6 +76,9 @@ class CreateAgreementPage extends StatefulWidget {
   final Future<bool> Function()? onUnlockVault;
   final TabBackController? backController;
   final ValueNotifier<String?>? templateTrigger;
+  final VoidCallback? onJoin;
+  final VoidCallback? onRecords;
+  final VoidCallback? onVerify;
 
   @override
   State<CreateAgreementPage> createState() => _CreateAgreementPageState();
@@ -193,7 +200,16 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
 
   bool _handleBack() {
     if (stage > 0 && stage < 4) {
-      setState(() => stage--);
+      setState(() {
+        stage--;
+        if (stage == 0) {
+          selectedTemplate = null;
+          reviewDraft = null;
+          identityA = null;
+          profileA = null;
+          message = '';
+        }
+      });
       return true;
     }
     return false;
@@ -627,43 +643,59 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
           ],
         )
       : ListView(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+          padding: AppLayout.pagePadding,
           children: [
             FlowHeader(
-              title: 'Tạo hợp đồng mới',
-              subtitle: widget.onPrepared == null
-                  ? 'Chọn mẫu, nhập thông tin của bạn, điền điều khoản và mời Bên B ký từ xa.'
-                  : 'A hoặc B đều có thể tạo. A bổ sung thông tin nhận tiền và ký trước; B kiểm tra, ký rồi chuyển khoản. Danh tính hiện là mock.',
+              title: stage == 0 ? 'Hợp đồng dân sự' : 'Tạo hợp đồng mới',
+              subtitle: stage == 0
+                  ? 'Chọn mẫu bên dưới để lập hợp đồng, quét chip CCCD/Hộ chiếu (NFC) và xuất PDF kiểm chứng.'
+                  : 'A hoặc B đều có thể tạo. A bổ sung thông tin nhận tiền và ký trước; B kiểm tra, ký rồi chuyển khoản.',
             ),
-            FlowProgress(
-              current: stage.clamp(0, 5),
-              labels: [
-                'Chọn mẫu',
-                'Danh tính ${creatorRole == PartyRole.partyA ? 'A' : 'B'}',
-                'Điều khoản',
-                'Xem lại',
-                'B ký & chuyển',
-                'Hoàn tất',
-              ],
-            ),
-            const SizedBox(height: 24),
+            if (stage > 0) ...[
+              FlowProgress(
+                current: stage.clamp(0, 5),
+                labels: [
+                  'Chọn mẫu',
+                  'Danh tính ${creatorRole == PartyRole.partyA ? 'A' : 'B'}',
+                  'Điều khoản',
+                  'Xem lại',
+                  'B ký & chuyển',
+                  'Hoàn tất',
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
             if (busy) const LinearProgressIndicator(),
             if (message.isNotEmpty) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.sm),
               StatusMessage(message, tone: messageTone),
             ],
-            const SizedBox(height: 16),
-            if (selectedTemplate != null && widget.onSaveForm != null) ...[
-              Text(
-                vaultReady
-                    ? 'Bản nháp tự lưu khi chỉnh sửa. Kết quả định danh phải đọc lại khi ký.'
-                    : 'Kho chưa mở: bản nháp chỉ ở trong tab. Chọn Lưu bản nháp để bảo vệ trước khi đóng.',
+            if (stage > 0 &&
+                stage < 4 &&
+                selectedTemplate != null &&
+                widget.onSaveForm != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      vaultReady
+                          ? 'Bản nháp tự lưu khi chỉnh sửa.'
+                          : 'Kho chưa mở: bản nháp chỉ ở trong tab.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : saveForm,
+                    icon: const Icon(Icons.save_outlined, size: 18),
+                    label: const Text('Lưu bản nháp'),
+                  ),
+                ],
               ),
-              OutlinedButton.icon(
-                onPressed: busy ? null : saveForm,
-                icon: const Icon(Icons.save_outlined),
-                label: const Text('Lưu bản nháp'),
-              ),
+              const SizedBox(height: AppSpacing.md),
             ],
             if (stage == 0) _templatePicker(),
             if (stage == 1) _identityStep(),
@@ -675,7 +707,45 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
         );
 
   Widget _templatePicker() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (widget.onJoin != null ||
+          widget.onRecords != null ||
+          widget.onVerify != null) ...[
+        Row(
+          children: [
+            if (widget.onJoin != null)
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: widget.onJoin,
+                  icon: const Icon(Icons.qr_code_scanner, size: 18),
+                  label: const Text('Tham gia ký'),
+                ),
+              ),
+            if (widget.onJoin != null && widget.onRecords != null)
+              const SizedBox(width: AppSpacing.sm),
+            if (widget.onRecords != null)
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: widget.onRecords,
+                  icon: const Icon(Icons.folder_outlined, size: 18),
+                  label: const Text('Hồ sơ'),
+                ),
+              ),
+            if (widget.onVerify != null) ...[
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: widget.onVerify,
+                  icon: const Icon(Icons.verified_outlined, size: 18),
+                  label: const Text('Kiểm chứng'),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+      ],
       if (widget.onPrepared != null) ...[
         DropdownButtonFormField<PartyRole>(
           isExpanded: true,
@@ -702,22 +772,17 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
             }
           },
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.md),
       ],
-      const TrustNotice(
-        title: 'Bằng chứng kỹ thuật, không phải công chứng',
-        message:
-            'CivilTrust giúp hai bên khóa nội dung, ký bản demo và kiểm tra tính toàn vẹn. '
-            'Các bên vẫn chịu trách nhiệm về nội dung và giao dịch thực tế.',
-      ),
-      const SizedBox(height: 16),
       for (final template in ContractTemplateService.templates) ...[
         _TemplateCard(
           template: template,
           onTap: () => selectTemplate(template),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppSpacing.sm),
       ],
+      const SizedBox(height: AppSpacing.md),
+      const LegalLinks(),
     ],
   );
 
@@ -742,7 +807,14 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton(
-          onPressed: () => setState(() => stage = 0),
+          onPressed: () => setState(() {
+            stage = 0;
+            selectedTemplate = null;
+            reviewDraft = null;
+            identityA = null;
+            profileA = null;
+            message = '';
+          }),
           child: const Text('← Chọn lại mẫu'),
         ),
       ),

@@ -26,8 +26,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView).first, const Offset(0, -400));
-      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Hợp đồng đặt cọc'));
       await tester.tap(find.text('Hợp đồng đặt cọc'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byType(CheckboxListTile).first);

@@ -175,16 +175,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const CivilTrustApp());
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('Tạo mới'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).first, const Offset(0, -500));
-    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Hợp đồng vay tiền'));
     await tester.tap(find.text('Hợp đồng vay tiền'));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0, 1000));
@@ -211,7 +202,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('Tạo mới'),
+        matching: find.text('Trang chủ'),
       ),
       findsOneWidget,
     );

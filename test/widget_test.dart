@@ -2,17 +2,16 @@ import 'dart:ui';
 
 import 'package:civiltrust_app/app/civiltrust_app.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/material.dart'
-    show BackButton, ListView, NavigationBar, NavigationRail;
+import 'package:flutter/material.dart' show BackButton, ListView;
 
 void main() {
-  testWidgets('opens on the harmonized home page and supports back navigation', (
+  testWidgets('opens on the merged home/create page and supports back navigation', (
     tester,
   ) async {
     await tester.pumpWidget(const CivilTrustApp());
     await tester.pumpAndSettle();
     expect(find.text('Hợp đồng dân sự'), findsOneWidget);
-    expect(find.text('Chọn nhanh mẫu hợp đồng'), findsOneWidget);
+    expect(find.text('Lưu bản nháp'), findsNothing);
     expect(find.text('Trang chủ'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Chính sách quyền riêng tư'));
@@ -36,24 +35,22 @@ void main() {
     expect(find.text('Hợp đồng dân sự'), findsOneWidget);
   });
 
-  testWidgets('shows the CivilTrust template chooser', (tester) async {
+  testWidgets('shows the CivilTrust template chooser on merged home tab', (
+    tester,
+  ) async {
     await tester.pumpWidget(const CivilTrustApp());
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('Tạo mới'),
-      ),
-    );
     await tester.pumpAndSettle();
 
     expect(find.text('CivilTrust'), findsOneWidget);
-    expect(find.text('Tạo hợp đồng mới'), findsOneWidget);
+    expect(find.text('Hợp đồng dân sự'), findsOneWidget);
     expect(find.text('Hợp đồng đặt cọc'), findsWidgets);
     expect(find.text('Hợp đồng vay tiền'), findsWidgets);
+    expect(find.text('Lưu bản nháp'), findsNothing);
   });
 
-  testWidgets('create flow fits a phone-sized viewport', (tester) async {
+  testWidgets('create flow fits a phone-sized viewport and back steps down', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(375, 812);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -61,23 +58,23 @@ void main() {
 
     await tester.pumpWidget(const CivilTrustApp());
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('Tạo mới'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).first, const Offset(0, -500));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Hợp đồng vay tiền').last);
+    expect(find.text('Lưu bản nháp'), findsNothing);
+    await tester.ensureVisible(find.text('Hợp đồng vay tiền'));
+    await tester.tap(find.text('Hợp đồng vay tiền'));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0, 1000));
     await tester.pumpAndSettle();
 
     expect(find.text('Bước 2/6'), findsOneWidget);
     expect(find.text('Xác minh Bên A · Bên vay'), findsOneWidget);
+    expect(find.text('Lưu bản nháp'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    // System back steps from stage 1 back to stage 0 (Home/Templates).
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Hợp đồng dân sự'), findsOneWidget);
+    expect(find.text('Lưu bản nháp'), findsNothing);
   });
 
   for (final size in const [Size(768, 1024), Size(1280, 800)]) {
@@ -91,20 +88,8 @@ void main() {
 
       await tester.pumpWidget(const CivilTrustApp());
       await tester.pumpAndSettle();
-      final navFinder = size.width >= 840
-          ? find.descendant(
-              of: find.byType(NavigationRail),
-              matching: find.text('Tạo mới'),
-            )
-          : find.descendant(
-              of: find.byType(NavigationBar),
-              matching: find.text('Tạo mới'),
-            );
-      await tester.tap(navFinder);
-      await tester.pumpAndSettle();
-      await tester.pumpAndSettle();
 
-      expect(find.text('Tạo hợp đồng mới'), findsOneWidget);
+      expect(find.text('Hợp đồng dân sự'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
