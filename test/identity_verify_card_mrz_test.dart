@@ -1,7 +1,7 @@
 import 'package:civiltrust_app/features/identity/document_reader_parser.dart';
 import 'package:civiltrust_app/features/identity/identity_verify_card.dart';
 import 'package:civiltrust_app/features/identity/mrz_ocr_service.dart';
-import 'package:civiltrust_app/features/identity/mrz_scanner_page.dart';
+import 'package:civiltrust_app/features/identity/mrz_scan_outcome.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

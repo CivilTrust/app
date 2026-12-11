@@ -303,10 +303,14 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden) {
+    if (state == AppLifecycleState.detached) {
+      // Only a real shutdown drops the key; backgrounding keeps it in memory.
       watcher.setActive(false);
       vault.lock();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      // Stop polling while the app is not visible, but keep the vault open.
+      watcher.setActive(false);
     } else if (state == AppLifecycleState.resumed) {
       watcher.setActive(true);
     }

@@ -3,6 +3,9 @@ abstract interface class VaultStorage {
 
   /// Must atomically reject stale revisions across tabs/processes.
   Future<void> write(String encrypted, int expectedRevision);
+
+  /// Removes the stored ciphertext. Only used by an explicit vault reset.
+  Future<void> delete();
 }
 
 class VaultConflict implements Exception {
@@ -22,5 +25,10 @@ class MemoryVaultStorage implements VaultStorage {
     if (revision != expectedRevision) throw const VaultConflict();
     value = encrypted;
     revision++;
+  }
+  @override
+  Future<void> delete() async {
+    value = null;
+    revision = 0;
   }
 }

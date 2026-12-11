@@ -15,12 +15,10 @@ import 'signing_context.dart';
 /// (`ML-DSA-65` FIPS 204 via `quantum_crypto` + `Ed25519`) on native platforms,
 /// with automatic `Ed25519` fallback on Web/environments without Rust FFI.
 class MockPartySigner implements PartySigner {
-  MockPartySigner({
-    DateTime Function()? clock,
-    PqcCryptoBridge? pqcBridge,
-  }) : _algorithm = Ed25519(),
-       _clock = clock ?? DateTime.now,
-       _pqcBridge = pqcBridge ?? createPqcCryptoBridge();
+  MockPartySigner({DateTime Function()? clock, PqcCryptoBridge? pqcBridge})
+    : _algorithm = Ed25519(),
+      _clock = clock ?? DateTime.now,
+      _pqcBridge = pqcBridge ?? createPqcCryptoBridge();
 
   static const hybridV2Algorithm = 'ML-DSA-65-Ed25519-hybrid-v2';
 
@@ -76,8 +74,14 @@ class MockPartySigner implements PartySigner {
     final keyPair = await _algorithm.newKeyPair();
     final publicKey = await keyPair.extractPublicKey();
     final identityJson = Map<String, dynamic>.from(identity.toJson());
+    // Mock identities are used for UI/demo flows across native and web. Keep
+    // their signatures on the universally available Ed25519 path so a demo
+    // signed on one platform still verifies on another (and on builds where
+    // the optional native PQC library is unavailable).
     final usePqcHybrid =
-        context != null && await _pqcBridge.ensureInitialized();
+        context != null &&
+        identity.assurance != IdentityAssurance.mock &&
+        await _pqcBridge.ensureInitialized();
     final pqcKeyPair = usePqcHybrid
         ? await _pqcBridge.generateMlDsa65KeyPair()
         : null;
@@ -185,7 +189,10 @@ class MockPartySigner implements PartySigner {
           return false;
         }
         message = hexToBytes(_hash.canonicalObjectHash(envelope));
-        if (isHybrid) {
+        // Old mock demo sessions may carry a hybrid signature. Their Ed25519
+        // half remains valid; require PQC verification only for non-mock
+        // identities.
+        if (isHybrid && evidence.assurance != IdentityAssurance.mock) {
           if (signature.pqcAlgorithm != _pqcBridge.algorithmName) return false;
           final pqcOk = await _pqcBridge.verifyMlDsa65(
             message: message,

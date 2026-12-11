@@ -24,6 +24,7 @@ import '../artifacts/image_attachment_helper.dart';
 import '../artifacts/protected_bundle.dart';
 import '../identity/identity_service.dart';
 import '../identity/identity_context.dart';
+import '../identity/nfc_scan_page.dart';
 import '../notary/notary_client.dart';
 import '../notary/sct_verification_text.dart';
 import '../notary/sct_verifier.dart';
@@ -68,6 +69,7 @@ class CreateAgreementPage extends StatefulWidget {
     AgreementDraft draft,
     String formId,
     IdentityProfile? profile,
+    String? bacKey,
   )?
   onPrepared;
   final Future<void> Function(Map<String, dynamic> form, bool explicit)?
@@ -334,15 +336,18 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
   });
 
   Future<void> readIdentity([IdentityProfile? profile]) => _run(() async {
-    final evidence = await identityService.identify(
-      context: IdentityContext.create(
+    final evidence = await NfcScanPage.show(
+      context,
+      identityService: identityService,
+      identityContext: IdentityContext.create(
         ceremonyId: ceremonyId,
         role: creatorRole.name,
       ),
       consent: identityConsent,
+      roleLabel: creatorRole.label,
       profile: profile,
     );
-    if (!mounted) return;
+    if (evidence == null || !mounted) return;
     final ageError = validator.signerAgeError(
       evidence.attributes['dateOfBirth']?.toString(),
     );
@@ -459,7 +464,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     if (draft == null) throw StateError('Hãy xem lại thông tin trước khi ký.');
     if (widget.onPrepared != null) {
       await widget.onSaveForm?.call(_form(), true);
-      await widget.onPrepared!(draft, formId, profileA);
+      await widget.onPrepared!(draft, formId, profileA, identityService.bacKey);
       if (mounted) reset();
       return;
     }
@@ -663,14 +668,14 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     });
   }
 
-  bool get _showPicker =>
-      stage == 0 && (picking || widget.homeBuilder == null);
+  bool get _showPicker => stage == 0 && (picking || widget.homeBuilder == null);
 
   String get _stepTitle => switch (stage) {
     0 => 'Bạn muốn lập hợp đồng gì?',
     1 => 'Xác minh danh tính',
-    2 => 'Điều khoản ${selectedTemplate == null ? '' : templateShortTitle(selectedTemplate!).toLowerCase()}'
-        .trim(),
+    2 =>
+      'Điều khoản ${selectedTemplate == null ? '' : templateShortTitle(selectedTemplate!).toLowerCase()}'
+          .trim(),
     3 => 'Xem lại trước khi ký',
     4 => 'Gửi lời mời',
     _ => 'Hoàn tất',
@@ -800,10 +805,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (widget.onPrepared != null) ...[
-        Text(
-          'Vai trò của bạn',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
+        Text('Vai trò của bạn', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: AppSpacing.sm),
         _RoleSegmented(
           value: creatorRole,
@@ -1135,11 +1137,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
             children: [
               row(
                 'Mẫu hợp đồng',
-                Text(
-                  draft.title,
-                  textAlign: TextAlign.end,
-                  style: strong(),
-                ),
+                Text(draft.title, textAlign: TextAlign.end, style: strong()),
               ),
               row(
                 'Vai trò của bạn',
@@ -1162,7 +1160,8 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
               row(
                 'Số tiền',
                 Text(
-                  DisplayFormatters.vnd(draft.amountVnd).replaceAll(' VNĐ', '₫'),
+                  DisplayFormatters.vnd(draft.amountVnd)
+                      .replaceAll(' VNĐ', '₫'),
                   textAlign: TextAlign.end,
                   style: strong(15).copyWith(fontFamily: AppFonts.mono),
                 ),
@@ -1450,8 +1449,8 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
               avatar: const Icon(Icons.schedule, size: 18),
               label: Text(
                 notaryStatus == null
-                    ? 'On-chain chưa kiểm tra'
-                    : 'Service: $notaryStatus · chưa tự kiểm',
+                    ? 'On-chain ch╞░a kiß╗âm tra'
+                    : 'Service: $notaryStatus ┬╖ ch╞░a tß╗▒ kiß╗âm',
               ),
             ),
           ],
@@ -1462,7 +1461,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
               ? null
               : refreshNotaryStatus,
           icon: const Icon(Icons.sync),
-          label: const Text('Kiểm tra trạng thái Notary'),
+          label: const Text('Kiß╗âm tra trß║íng th├íi Notary'),
         ),
         const SizedBox(height: 8),
         FilledButton.icon(
@@ -1472,15 +1471,18 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
             zipBytes: bundle!.zip,
           ),
           icon: const Icon(Icons.download),
-          label: const Text('Xuất hồ sơ (ZIP / có mật khẩu)'),
+          label: const Text('Xuß║Ñt hß╗ô s╞í (ZIP / c├│ mß║¡t khß║⌐u)'),
         ),
-        TextButton(onPressed: reset, child: const Text('Tạo hợp đồng khác')),
+        TextButton(
+          onPressed: reset,
+          child: const Text('Tß║ío hß╗úp ─æß╗ông kh├íc'),
+        ),
       ],
     ),
   );
 }
 
-/// Back arrow + title, as the Figma flow app bar ("← Tạo hợp đồng").
+/// Back arrow + title, as the Figma flow app bar ("ΓåÉ Tß║ío hß╗úp ─æß╗ông").
 class _FlowTopBar extends StatelessWidget {
   const _FlowTopBar({required this.title, required this.onBack});
   final String title;
@@ -1493,7 +1495,7 @@ class _FlowTopBar extends StatelessWidget {
       children: [
         const SizedBox(width: 4),
         IconButton(
-          tooltip: 'Quay lại',
+          tooltip: 'Quay lß║íi',
           onPressed: onBack,
           icon: const Icon(Icons.arrow_back),
         ),
@@ -1552,7 +1554,7 @@ class _RoleSegmented extends StatelessWidget {
                             vertical: 6,
                           ),
                           child: Text(
-                            '${role == PartyRole.partyA ? 'Nhận tiền' : 'Chuyển tiền'} · ${role.label}',
+                            '${role == PartyRole.partyA ? 'Nhß║¡n tiß╗ün' : 'Chuyß╗ân tiß╗ün'} ┬╖ ${role.label}',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 13,
@@ -1629,7 +1631,7 @@ class _TemplateOption extends StatelessWidget {
                     children: [
                       Text(
                         template.kind == ContractKind.settlement
-                            ? 'Tất toán / hoàn trả'
+                            ? 'Tß║Ñt to├ín / ho├án trß║ú'
                             : templateShortTitle(template),
                         style: TextStyle(
                           fontSize: 15,

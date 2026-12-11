@@ -71,14 +71,26 @@ Future<void> validateWorkflow(
     var detailsHash = '';
     if (action == WorkflowAction.sign) {
       final signature = signatures[role.name];
-      if (signature == null ||
-          signature.schemaVersion != 2 ||
-          signature.role != role.name ||
-          signature.signedDigest != digest ||
-          signature.envelope?['agreementId'] != session.draft.id ||
-          signature.envelope?['ceremonyId'] != fields['identityCeremonyId'] ||
-          !await signer.verify(signature)) {
-        throw const FormatException('Chữ ký workflow không hợp lệ.');
+      if (signature == null) {
+        throw const FormatException('Chữ ký workflow không hợp lệ (missing).');
+      }
+      String? failReason;
+      if (signature.schemaVersion != 2) {
+        failReason = 'schemaVersion=${signature.schemaVersion}';
+      } else if (signature.role != role.name) {
+        failReason = 'role=${signature.role}!=${role.name}';
+      } else if (signature.signedDigest != digest) {
+        failReason = 'signedDigest';
+      } else if (signature.envelope?['agreementId'] != session.draft.id) {
+        failReason = 'agreementId';
+      } else if (signature.envelope?['ceremonyId'] !=
+          fields['identityCeremonyId']) {
+        failReason = 'ceremonyId';
+      } else if (!await signer.verify(signature)) {
+        failReason = 'verify(${signature.algorithm})';
+      }
+      if (failReason != null) {
+        throw FormatException('Chữ ký workflow không hợp lệ ($failReason).');
       }
       detailsHash = hash.canonicalObjectHash(signature.toJson());
       signedRoles.add(role.name);

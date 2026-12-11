@@ -26,9 +26,8 @@ class FlowHeader extends StatelessWidget {
         const SizedBox(height: AppSpacing.sm),
         Text(
           subtitle,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: AppPalette.of(context).body,
-          ),
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: AppPalette.of(context).body),
         ),
       ],
     ),
@@ -162,8 +161,33 @@ class IdentitySummary extends StatelessWidget {
     final attributes = Map<String, dynamic>.from(
       identity['attributes'] as Map? ?? {},
     );
-    final selfDeclared = identity['source'] == 'self-declared';
-    final tone = selfDeclared ? AppTone.info : AppTone.mock;
+    final source = identity['source']?.toString() ?? '';
+    final assurance = identity['assurance']?.toString() ?? '';
+    final selfDeclared =
+        source == 'self-declared' || assurance == 'selfDeclared';
+    final isMock = source == 'mock' || assurance == 'mock';
+    final isChip = source == 'icao9303-nfc';
+    final chipVerified =
+        isChip &&
+        (assurance == 'chipAuthenticated' || assurance == 'dataAuthenticated');
+    final tone = selfDeclared
+        ? AppTone.info
+        : chipVerified
+        ? AppTone.success
+        : isMock
+        ? AppTone.mock
+        : AppTone.warning;
+    final trustLabel = selfDeclared
+        ? 'THÔNG TIN TỰ KHAI — CHƯA XÁC MINH BẰNG CHIP CĂN CƯỚC'
+        : chipVerified
+        ? assurance == 'chipAuthenticated'
+              ? 'ĐÃ XÁC THỰC CHIP (ACTIVE AUTH)'
+              : 'ĐÃ XÁC THỰC DỮ LIỆU CHIP (CSCA SOD)'
+        : isChip
+        ? 'ĐÃ ĐỌC CHIP — CHƯA XÁC MINH CSCA'
+        : isMock
+        ? 'DỮ LIỆU MÔ PHỎNG — CHƯA XÁC THỰC CHIP CCCD'
+        : 'CHƯA XÁC MINH';
     final palette = AppPalette.of(context);
     final docLabel = switch (attributes['documentType']) {
       'ho-chieu' => 'Hộ chiếu',
@@ -214,7 +238,10 @@ class IdentitySummary extends StatelessWidget {
                   padding: EdgeInsets.symmetric(vertical: 4),
                   child: MaskedIdNote(),
                 ),
-                Text('Ngày sinh: ${attributes['dateOfBirth'] ?? ''}', style: muted),
+                Text(
+                  'Ngày sinh: ${attributes['dateOfBirth'] ?? ''}',
+                  style: muted,
+                ),
                 Text('Thường trú: $address', style: muted),
                 if (current.isNotEmpty && current != address)
                   Text('Nơi ở hiện tại: $current', style: muted),
@@ -235,9 +262,7 @@ class IdentitySummary extends StatelessWidget {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          selfDeclared
-                              ? 'THÔNG TIN TỰ KHAI — CHƯA XÁC MINH BẰNG CHIP CĂN CƯỚC'
-                              : 'DỮ LIỆU MÔ PHỎNG — CHƯA XÁC THỰC CHIP CCCD',
+                          trustLabel,
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
@@ -296,16 +321,14 @@ class TrustNotice extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: tone.fg(context),
-                  ),
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(color: tone.fg(context)),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   message,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppPalette.of(context).body,
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: AppPalette.of(context).body),
                 ),
               ],
             ),

@@ -40,4 +40,12 @@ class FileVaultStorage implements VaultStorage {
       await lock.close();
     }
   }
+  @override
+  Future<void> delete() async {
+    final dir = await _dir;
+    for (final name in ['vault.json', 'vault.next']) {
+      final file = File('${dir.path}/$name');
+      if (await file.exists()) await file.delete();
+    }
+  }
 }

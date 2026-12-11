@@ -6,7 +6,7 @@ import '../../core/encoding/encoding_utils.dart';
 import 'session_models.dart';
 
 class SessionCipher {
-  SessionCipher() : _cipher = AesGcm.with256bits();
+  SessionCipher({AesGcm? cipher}) : _cipher = cipher ?? AesGcm.with256bits();
 
   final AesGcm _cipher;
 

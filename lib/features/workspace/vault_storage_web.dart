@@ -99,4 +99,27 @@ class IndexedVaultStorage implements VaultStorage {
       db.close();
     }
   }
+  @override
+  Future<void> delete() async {
+    final db = await _open();
+    final done = Completer<void>();
+    final tx = db.transaction('vault'.toJS, 'readwrite');
+    tx.objectStore('vault').delete('main'.toJS);
+    tx.oncomplete = ((web.Event _) {
+      if (!done.isCompleted) done.complete();
+    }).toJS;
+    void failed(web.Event _) {
+      if (!done.isCompleted) {
+        done.completeError(StateError('Không xóa được kho.'));
+      }
+    }
+
+    tx.onabort = failed.toJS;
+    tx.onerror = failed.toJS;
+    try {
+      await done.future;
+    } finally {
+      db.close();
+    }
+  }
 }

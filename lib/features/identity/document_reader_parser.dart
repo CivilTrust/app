@@ -5,12 +5,7 @@ import 'package:pointycastle/export.dart' as pc;
 
 import 'icao_pkd_parser.dart';
 
-enum DocumentAutofillSource {
-  cccdQr,
-  mrzPassport,
-  mrzCccd,
-  icaoChipSod,
-}
+enum DocumentAutofillSource { cccdQr, mrzPassport, mrzCccd, icaoChipSod }
 
 class PassiveAuthResult {
   const PassiveAuthResult({
@@ -21,6 +16,7 @@ class PassiveAuthResult {
     this.cscaSubjectDn,
     this.dsSubjectDn,
     this.dg1DigestBase64,
+    this.dg13HashValid,
   });
 
   final bool dg1HashValid;
@@ -29,6 +25,9 @@ class PassiveAuthResult {
   final String? cscaSubjectDn;
   final String? dsSubjectDn;
   final String? dg1DigestBase64;
+
+  /// Whether EF.DG13 matched the hash in EF.SOD. Null when DG13 was not read.
+  final bool? dg13HashValid;
   final String details;
 
   bool get isFullyAuthenticated =>
@@ -388,7 +387,9 @@ class DocumentReaderParser {
       final l2 = lines[i + 1];
       if (l1.startsWith('P') && l1.length >= 40 && l2.length >= 38) {
         final c1 = l1.length >= 44 ? l1.substring(0, 44) : l1.padRight(44, '<');
-        final rawC2 = l2.length >= 44 ? l2.substring(0, 44) : l2.padRight(44, '<');
+        final rawC2 = l2.length >= 44
+            ? l2.substring(0, 44)
+            : l2.padRight(44, '<');
         for (final c2 in [rawC2, _normalizeTd3Line2(rawC2)]) {
           try {
             final parsed = parseMrz('$c1\n$c2', now: now);
@@ -457,8 +458,12 @@ class DocumentReaderParser {
     return out.toString();
   }
 
-  static String _replaceRange(String s, int start, int end, String replacement) =>
-      '${s.substring(0, start)}$replacement${s.substring(end)}';
+  static String _replaceRange(
+    String s,
+    int start,
+    int end,
+    String replacement,
+  ) => '${s.substring(0, start)}$replacement${s.substring(end)}';
 
   static String _normalizeTd3Line2(String line2) {
     var out = line2;
@@ -554,7 +559,9 @@ class DocumentReaderParser {
     }
 
     if (mrz == null || mrz.isEmpty) {
-      throw const FormatException('Thiếu dữ liệu DG1 hoặc MRZ trong JSON chip.');
+      throw const FormatException(
+        'Thiếu dữ liệu DG1 hoặc MRZ trong JSON chip.',
+      );
     }
 
     final mrzResult = parseMrz(mrz, now: now);
@@ -613,7 +620,9 @@ class DocumentReaderParser {
       mrzNode = root;
     }
     if (mrzNode == null) {
-      throw const FormatException('Không tìm thấy tag MRZ (5F1F) trong EF.DG1.');
+      throw const FormatException(
+        'Không tìm thấy tag MRZ (5F1F) trong EF.DG1.',
+      );
     }
     final raw = ascii.decode(mrzNode.contentBytes).trim();
     if (raw.length == 88) {
@@ -699,12 +708,15 @@ class Icao9303SodVerifier {
     required Uint8List sodBytes,
     Uint8List? dg1Bytes,
     Uint8List? dg1DigestBytes,
+    Uint8List? dg13Bytes,
     CscaTrustStore? trustStore,
   }) {
     try {
       var root = DerNode.parse(sodBytes);
       // EF.SOD is wrapped in application tag 0x77 (tagClass=1, tagNumber=23).
-      if (root.tagClass == 1 && root.tagNumber == 23 && root.children.isNotEmpty) {
+      if (root.tagClass == 1 &&
+          root.tagNumber == 23 &&
+          root.children.isNotEmpty) {
         root = root.children.first;
       }
       if (root.children.length < 2) {
@@ -741,6 +753,14 @@ class Icao9303SodVerifier {
         dgHashes[dgNum] = entry.children[1].contentBytes;
       }
 
+      bool? dg13Ok;
+      if (dg13Bytes != null) {
+        final expected = dgHashes[13];
+        dg13Ok =
+            expected != null &&
+            _bytesEqual(expected, _hashByOid(hashAlgOid, dg13Bytes));
+      }
+
       var dg1Ok = true;
       String? dg1DigestB64;
       if (dg1Bytes != null) {
@@ -761,7 +781,9 @@ class Icao9303SodVerifier {
       // Extract Document Signer certificate from SignedData.certificates [0].
       CscaCertificateInfo? dsCert;
       for (final child in signedData.children.skip(3)) {
-        if (child.tagClass == 2 && child.tagNumber == 0 && child.children.isNotEmpty) {
+        if (child.tagClass == 2 &&
+            child.tagNumber == 0 &&
+            child.children.isNotEmpty) {
           dsCert = IcaoMasterListParser.parseX509Certificate(
             child.children.first.encodedBytes,
           );
@@ -778,7 +800,8 @@ class Icao9303SodVerifier {
         );
       }
 
-      final matchingCsca = trustStore?.findBySubjectDn(dsCert.issuerDn) ?? const [];
+      final matchingCsca =
+          trustStore?.findBySubjectDn(dsCert.issuerDn) ?? const [];
       final csca = matchingCsca.isNotEmpty ? matchingCsca.first : null;
 
       return PassiveAuthResult(
@@ -788,6 +811,7 @@ class Icao9303SodVerifier {
         cscaSubjectDn: csca?.subjectDn,
         dsSubjectDn: dsCert.subjectDn,
         dg1DigestBase64: dg1DigestB64,
+        dg13HashValid: dg13Ok,
         details: csca != null
             ? 'Khớp CSCA: ${csca.subjectDn}'
             : 'Không tìm thấy CSCA phù hợp cho "${dsCert.issuerDn}" trong Master List (CCCD Việt Nam dùng CSCA riêng của Cục C06).',
@@ -858,7 +882,9 @@ class Icao9303ActiveAuthVerifier {
       }
       var root = DerNode.parse(dg15Bytes);
       // EF.DG15 wraps SubjectPublicKeyInfo inside application tag 0x6F (tagNumber 15).
-      if (root.tagClass == 1 && root.tagNumber == 15 && root.children.isNotEmpty) {
+      if (root.tagClass == 1 &&
+          root.tagNumber == 15 &&
+          root.children.isNotEmpty) {
         root = root.children.first;
       }
       if (root.children.length < 2) {
@@ -901,8 +927,11 @@ class Icao9303ActiveAuthVerifier {
         // Check ISO/IEC 9796-2 format: 0x6A || M1 || Hash(M1 || RND) || 0xBC (or 0xCC with hash OID)
         if (recovered.length >= 24 && recovered[0] == 0x6A) {
           final trailer = recovered.last;
-          final hashLen = trailer == 0xBC ? 20 : (recovered.length >= 36 ? 32 : 20);
-          final m1End = recovered.length - 1 - hashLen - (trailer == 0xCC ? 1 : 0);
+          final hashLen = trailer == 0xBC
+              ? 20
+              : (recovered.length >= 36 ? 32 : 20);
+          final m1End =
+              recovered.length - 1 - hashLen - (trailer == 0xCC ? 1 : 0);
           if (m1End > 1) {
             final m1 = recovered.sublist(1, m1End);
             final embeddedDigest = recovered.sublist(m1End, m1End + hashLen);
@@ -921,7 +950,10 @@ class Icao9303ActiveAuthVerifier {
         }
 
         // Also support standard PKCS#1 v1.5 SHA-256 verification if chip uses it.
-        final signer = pc.RSASigner(pc.SHA256Digest(), '0609608648016503040201');
+        final signer = pc.RSASigner(
+          pc.SHA256Digest(),
+          '0609608648016503040201',
+        );
         signer.init(false, pc.PublicKeyParameter<pc.RSAPublicKey>(pubKey));
         if (signer.verifySignature(challenge8, pc.RSASignature(signature))) {
           return const ActiveAuthResult(

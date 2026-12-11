@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import 'mrz_scanner_page.dart';
+import 'easy_mrz_scanner_page.dart';
+import 'mrz_scan_outcome.dart';
 
 /// Opens the in-app MRZ scanner, which streams camera frames through on-device
 /// ML Kit OCR and validates ICAO 9303 check digits before auto-capturing.
@@ -24,7 +25,7 @@ class MrzOcrService {
     }
     final outcome = await Navigator.of(context).push<MrzScanOutcome>(
       MaterialPageRoute(
-        builder: (_) => const MrzScannerPage(),
+        builder: (_) => const EasyMrzScannerPage(),
         fullscreenDialog: true,
       ),
     );

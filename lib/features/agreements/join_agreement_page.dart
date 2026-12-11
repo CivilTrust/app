@@ -18,6 +18,7 @@ import '../../core/models/identity_evidence.dart';
 import '../../core/models/party_role.dart';
 import '../identity/identity_service.dart';
 import '../identity/identity_context.dart';
+import '../identity/nfc_scan_page.dart';
 import '../payment/payment_qr_card.dart';
 import '../payment/payment_details.dart';
 import '../sessions/remote_session_repository.dart';
@@ -158,15 +159,18 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
   Future<void> identify([IdentityProfile? profile]) => _run(() async {
     PaymentDetails.fromDraft(session!.draft);
     final context = SigningContext.fromDraft(session!.draft);
-    final evidence = await identityService.identify(
-      context: IdentityContext.create(
+    final evidence = await NfcScanPage.show(
+      this.context,
+      identityService: identityService,
+      identityContext: IdentityContext.create(
         ceremonyId: context.ceremonyId,
         role: 'partyB',
       ),
       consent: identityConsent,
+      roleLabel: 'Bên B',
       profile: profile,
     );
-    if (!mounted) return;
+    if (evidence == null || !mounted) return;
     final ageError = const AgreementValidator().signerAgeError(
       evidence.attributes['dateOfBirth']?.toString(),
     );

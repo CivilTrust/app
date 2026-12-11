@@ -403,7 +403,7 @@ ThemeData _themeFromScheme({
         14,
         13 + LabelAboveBorder.band,
         14,
-        13 + LabelAboveBorder.band,
+        13,
       ),
       border: border(borderColor),
       enabledBorder: border(borderColor),
@@ -587,9 +587,13 @@ class LabelAboveBorder extends OutlineInputBorder {
     super.borderRadius = const BorderRadius.all(Radius.circular(12)),
   }) : super(gapPadding: 0);
 
-  /// Height reserved above the box for the label. The same band is left
-  /// free below the box because Material centres the input text in the
-  /// whole decorator; trimming both ends keeps the text centred in the box.
+  /// Height reserved above the box for the label.
+  ///
+  /// No band is reserved below the box: Material lays helper/error text out
+  /// right after the whole decorator, so a bottom band pushed every
+  /// description ~18px away from its own field. The theme compensates with a
+  /// smaller bottom content padding, keeping the input text centred in the
+  /// visible box (top padding = 13 + band, bottom padding = 13).
   static const double band = 18;
 
   @override
@@ -612,7 +616,7 @@ class LabelAboveBorder extends OutlineInputBorder {
     rect.left,
     rect.top + band,
     rect.right,
-    rect.bottom - band,
+    rect.bottom,
   );
 
   @override

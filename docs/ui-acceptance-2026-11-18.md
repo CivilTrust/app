@@ -32,7 +32,7 @@ Các ràng buộc giữ nguyên:
 ## 3. Chưa nghiệm thu và giới hạn
 
 - Chưa thử trên iPhone/Safari thật cho các thay đổi giao diện này. Chưa thử hai người thật nhận thông báo của nhau trên hai thiết bị.
-- Không có thông báo khi app ở nền: kho tự khóa khi tab bị ẩn (quy tắc bảo mật có sẵn). Web Push cần sửa coordinator, để sau.
+- Không có thông báo khi app ở nền: watcher ngừng hỏi coordinator khi tab bị ẩn; kho chỉ khóa khi app đóng hoặc khi người dùng bấm "Khóa kho ngay" (trước đây khóa mỗi lần tab bị ẩn).
 - Văn bản pháp lý là bản dự thảo, chưa được rà soát pháp lý, chưa có email liên hệ chính thức của bên kiểm soát dữ liệu.
 - Danh sách ngân hàng và mã BIN cần đối chiếu danh sách NAPAS trước khi dùng thật.
 - Chưa có router theo URL. Nút back trên thanh tiêu đề của màn chi tiết đưa về tab trước đó.

@@ -42,7 +42,7 @@ void main() {
             body: CreateAgreementPage(
               config: AppConfig.fromEnvironment(),
               identityService: IdentityService.forMode(IdentityMode.mock),
-              onPrepared: (draft, id, profile) async {},
+              onPrepared: (draft, id, profile, bacKey) async {},
               initialForm: {
                 'localId': 'draft:synthetic',
                 'creatorRole': 'partyB',

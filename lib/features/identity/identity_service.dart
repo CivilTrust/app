@@ -65,7 +65,8 @@ class IdentityService {
 
   factory IdentityService.forMode(IdentityMode mode) {
     final isIos = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final isAndroid =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     return IdentityService(
       mode: mode,
       reader: mode == IdentityMode.mock
@@ -91,13 +92,37 @@ class IdentityService {
   bool get isMock => mode == IdentityMode.mock;
   bool get isManual => mode == IdentityMode.manual;
 
+  /// BAC key for the current agreement-creation session. Kept in memory so
+  /// the user can retry a disturbed NFC tap without rescanning the MRZ.
+  String? _sessionBacKey;
+
+  bool get hasBacKey => (_sessionBacKey ?? '').isNotEmpty;
+
   /// Configures the ICAO 9303 BAC unlock key on native Android NFC readers.
   void setBacKey(String bacKey) {
+    final key = bacKey.trim();
+    _sessionBacKey = key.isEmpty ? null : key;
     final activeReader = reader;
     if (activeReader is AndroidNfcIdentityReader) {
-      activeReader.mrzBacKey = bacKey.trim();
+      activeReader.mrzBacKey = key.isEmpty ? null : key;
     }
   }
+
+  /// The MRZ-derived BAC key, or null if the document has not been scanned
+  /// in this session. Persisted with the encrypted record so later signing
+  /// steps only need a chip tap, not another document scan.
+  String? get bacKey => _sessionBacKey;
+
+  /// Clears the BAC key when the agreement/template/role changes or the user
+  /// cancels the creation session. The MRZ must then be scanned again.
+  void clearBacKey() {
+    _sessionBacKey = null;
+    final activeReader = reader;
+    if (activeReader is AndroidNfcIdentityReader) {
+      activeReader.mrzBacKey = null;
+    }
+  }
+
   String get notice => isManual
       ? 'Bạn tự nhập thông tin theo giấy tờ tùy thân. Ứng dụng không đọc chip và không xác minh với cơ quan cấp; thông tin được ghi là "tự khai".'
       : isMock
@@ -349,6 +374,7 @@ class IdentityService {
 
   Future<void> dispose() async {
     _disposed = true;
+    clearBacKey();
     await cancel();
   }
 }

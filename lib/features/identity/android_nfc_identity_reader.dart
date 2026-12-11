@@ -7,6 +7,7 @@ import '../../core/crypto/hash_service.dart';
 import '../../core/encoding/encoding_utils.dart';
 import '../../core/models/identity_evidence.dart';
 import '../../core/models/identity_profile.dart';
+import 'cccd_dg13_parser.dart';
 import 'csca_trust_store_loader.dart';
 import 'document_reader_parser.dart';
 import 'icao_pkd_parser.dart';
@@ -95,6 +96,8 @@ class AndroidNfcIdentityReader implements IdentityReader {
 
     final dg1Bytes = base64Decode(dg1B64);
     final sodBytes = base64Decode(sodB64);
+    final dg13B64 = raw['dg13Base64'] as String?;
+    final dg13Bytes = dg13B64 == null ? null : base64Decode(dg13B64);
     final mrz = DocumentReaderParser.extractMrzFromDg1(dg1Bytes);
     final parsed = DocumentReaderParser.parseMrz(mrz);
 
@@ -102,6 +105,7 @@ class AndroidNfcIdentityReader implements IdentityReader {
     final pa = Icao9303SodVerifier.verify(
       sodBytes: sodBytes,
       dg1Bytes: dg1Bytes,
+      dg13Bytes: dg13Bytes,
       trustStore: store,
     );
     if (!pa.dg1HashValid || !pa.sodSignatureValid) {
@@ -128,15 +132,29 @@ class AndroidNfcIdentityReader implements IdentityReader {
       }
     }
 
+    // Only trust DG13 fields after their hash matched EF.SOD. Otherwise the
+    // address is ignored rather than presented as verified.
+    final dg13Verified = dg13Bytes != null && pa.dg13HashValid == true;
+    final residence = dg13Verified
+        ? CccdDg13Parser.placeOfResidence(dg13Bytes) ?? ''
+        : '';
+    final issueDate = dg13Verified
+        ? CccdDg13Parser.issuedDate(dg13Bytes) ?? parsed.issuedDate ?? ''
+        : parsed.issuedDate ?? '';
+
     final profile = IdentityProfile.create(
       fullName: parsed.fullName,
       dateOfBirth: parsed.dateOfBirth ?? '',
       documentType: parsed.documentType,
       documentNumber: parsed.documentNumber,
-      issuedDate: parsed.issuedDate ?? '',
+      issuedDate: issueDate,
       issuedBy: parsed.issuedBy ?? (parsed.issuingCountry ?? 'ICAO 9303'),
-      permanentAddress: parsed.permanentAddress ?? '',
-      currentAddress: parsed.permanentAddress ?? '',
+      permanentAddress: residence.isNotEmpty
+          ? residence
+          : parsed.permanentAddress ?? '',
+      currentAddress: residence.isNotEmpty
+          ? residence
+          : parsed.permanentAddress ?? '',
     );
 
     final assurance = (aa?.verified ?? false)
@@ -184,8 +202,7 @@ class AndroidNfcIdentityReader implements IdentityReader {
     if (!_reading) return;
     try {
       await _channel.invokeMethod<void>('cancel');
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   static Future<CscaTrustStore?> _tryLoadStore() async {

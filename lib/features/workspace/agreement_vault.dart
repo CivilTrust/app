@@ -1,42 +1,60 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../core/encoding/encoding_utils.dart';
 import '../sessions/session_cipher.dart';
 import '../sessions/session_models.dart';
+import 'vault_cipher_factory.dart';
+import 'vault_kdf.dart';
 import 'vault_storage.dart';
 import 'workflow_event.dart';
 
 class AgreementVault extends ChangeNotifier {
   AgreementVault(this.storage);
   final VaultStorage storage;
-  static const schema = 'civiltrust-vault/1';
-  static const iterations = 600000;
-  final _cipher = SessionCipher();
+
+  /// New vaults are written as `civiltrust-vault/2` (Argon2id). Files written
+  /// by earlier builds use `civiltrust-vault/1` (PBKDF2) and stay readable.
+  static const schema = 'civiltrust-vault/2';
+  static const legacySchema = 'civiltrust-vault/1';
+  static const legacyIterations = 600000;
+  static const currentKdf = Argon2idKdf();
+  static const maxBytes = 64 * 1024 * 1024;
+
+  final _cipher = SessionCipher(cipher: createVaultCipher());
   List<int>? _key;
   String? _salt;
+  VaultKdf _kdf = currentKdf;
   int _revision = 0;
   Map<String, dynamic> _records = {};
   Future<void> _queue = Future.value();
-  bool get unlocked => _key != null;
-  List<Map<String, dynamic>> get records => _records.values
-      .map((e) => jsonDecode(jsonEncode(e)) as Map<String, dynamic>)
-      .toList();
-  Future<bool> get exists async => await storage.read() != null;
+  Map<String, dynamic>? _viewSource;
+  List<Map<String, dynamic>>? _view;
 
-  Future<List<int>> _derive(String password, String salt) async =>
-      (await Pbkdf2(
-            macAlgorithm: Hmac.sha256(),
-            iterations: iterations,
-            bits: 256,
-          ).deriveKey(
-            secretKey: SecretKey(utf8.encode(password)),
-            nonce: base64UrlDecodeNoPadding(salt),
-          ))
-          .extractBytes();
+  bool get unlocked => _key != null;
+
+  /// Read-only snapshot of every record. Decoded once per revision; callers
+  /// must not mutate the returned maps (use [recordById] for a private copy).
+  List<Map<String, dynamic>> get records {
+    final cached = _view;
+    if (cached != null && identical(_viewSource, _records)) return cached;
+    _viewSource = _records;
+    return _view = List.unmodifiable([
+      for (final record in _records.values)
+        jsonDecode(jsonEncode(record)) as Map<String, dynamic>,
+    ]);
+  }
+
+  /// Private copy of a single record, without copying the whole vault.
+  Map<String, dynamic>? recordById(String id) {
+    final record = _records[id];
+    if (record == null) return null;
+    return jsonDecode(jsonEncode(record)) as Map<String, dynamic>;
+  }
+
+  Future<bool> get exists async => await storage.read() != null;
 
   Future<void> unlock(String password) async {
     if (password.length < 12 || password.length > 256) {
@@ -45,16 +63,21 @@ class AgreementVault extends ChangeNotifier {
       );
     }
     final source = await storage.read();
-    String salt;
+    late String salt;
     Map<String, dynamic>? decoded;
+    VaultKdf kdf = currentKdf;
     if (source == null) {
       final random = Random.secure();
       salt = base64UrlNoPadding(List.generate(16, (_) => random.nextInt(256)));
     } else {
-      decoded = _validate(source);
+      final parsed = _parse(source);
+      decoded = parsed.json;
+      kdf = parsed.kdf;
       salt = decoded['salt'] as String;
     }
-    final key = List<int>.of(await _derive(password, salt));
+    final key = List<int>.of(
+      await kdf.derive(password, base64UrlDecodeNoPadding(salt)),
+    );
     Map<String, dynamic> records = {};
     try {
       if (decoded != null) {
@@ -76,6 +99,7 @@ class AgreementVault extends ChangeNotifier {
     lock();
     _key = key;
     _salt = salt;
+    _kdf = kdf;
     _revision = decoded?['revision'] as int? ?? 0;
     _records = records;
     if (source == null) {
@@ -85,23 +109,72 @@ class AgreementVault extends ChangeNotifier {
         lock();
         rethrow;
       }
+    } else if (_kdf is Pbkdf2Kdf) {
+      // One-time upgrade: the password is known here, so re-key with Argon2id
+      // and rewrite the file. A failed rewrite leaves the vault usable.
+      await _upgradeKdf(password);
     }
     notifyListeners();
   }
 
-  Map<String, dynamic> _validate(String source) {
-    if (source.length > 64 * 1024 * 1024) {
+  Future<void> _upgradeKdf(String password) async {
+    final random = Random.secure();
+    final salt = base64UrlNoPadding(
+      List.generate(16, (_) => random.nextInt(256)),
+    );
+    final List<int> key;
+    try {
+      key = List<int>.of(
+        await currentKdf.derive(password, base64UrlDecodeNoPadding(salt)),
+      );
+    } catch (_) {
+      return; // Keep the working key rather than failing the unlock.
+    }
+    _key?.fillRange(0, _key!.length, 0);
+    _key = key;
+    _salt = salt;
+    _kdf = currentKdf;
+    try {
+      await _save(_records);
+    } catch (_) {
+      // Stays readable in memory; the next successful save writes Argon2id.
+    }
+  }
+
+  ({Map<String, dynamic> json, VaultKdf kdf}) _parse(String source) {
+    if (source.length > maxBytes) {
       throw const FormatException('Gói kho quá lớn.');
     }
     final json = jsonDecodeObject(source);
-    if (json['schema'] != schema ||
-        json['iterations'] != iterations ||
+    final salt = json['salt'];
+    if (salt is! String ||
+        base64UrlDecodeNoPadding(salt).length != 16 ||
         json['revision'] is! int ||
         (json['revision'] as int) < 1 ||
-        base64UrlDecodeNoPadding(json['salt'] as String).length != 16) {
+        json['box'] is! Map) {
       throw const FormatException('Định dạng kho không được hỗ trợ.');
     }
-    return json;
+    final kdf = switch (json['schema']) {
+      legacySchema => _legacyKdf(json),
+      schema => _currentKdf(json),
+      _ => throw const FormatException('Định dạng kho không được hỗ trợ.'),
+    };
+    return (json: json, kdf: kdf);
+  }
+
+  VaultKdf _legacyKdf(Map<String, dynamic> json) {
+    if (json['iterations'] != legacyIterations) {
+      throw const FormatException('Định dạng kho không được hỗ trợ.');
+    }
+    return const Pbkdf2Kdf();
+  }
+
+  VaultKdf _currentKdf(Map<String, dynamic> json) {
+    final kdf = json['kdf'];
+    if (kdf is! Map) {
+      throw const FormatException('Định dạng kho không được hỗ trợ.');
+    }
+    return VaultKdf.fromJson(Map<String, dynamic>.from(kdf));
   }
 
   Future<void> _save(Map<String, dynamic> next) async {
@@ -117,12 +190,12 @@ class AgreementVault extends ChangeNotifier {
     }
     final payload = jsonEncode({
       'schema': schema,
-      'iterations': iterations,
+      'kdf': _kdf.toJson(),
       'salt': _salt,
       'revision': expected + 1,
       'box': box.toJson(),
     });
-    if (payload.length > 64 * 1024 * 1024) {
+    if (payload.length > maxBytes) {
       throw StateError(
         'Kho vượt giới hạn demo; xuất gói khôi phục và kiểm tra dung lượng.',
       );
@@ -153,7 +226,7 @@ class AgreementVault extends ChangeNotifier {
   }
 
   Future<void> importEncrypted(String source, String password) async {
-    _validate(source);
+    _parse(source);
     // Decrypt into an isolated vault first; never replace the current vault on failure.
     final temporary = MemoryVaultStorage()..value = source;
     final candidate = AgreementVault(temporary);
@@ -195,12 +268,22 @@ class AgreementVault extends ChangeNotifier {
     }
   }
 
+  /// Deletes the encrypted vault so the user can start over after forgetting
+  /// the password. Irreversible; the caller must confirm twice.
+  Future<void> destroy() async {
+    await _queue;
+    await storage.delete();
+    lock();
+  }
+
   void lock() {
     _key?.fillRange(0, _key!.length, 0);
     _key = null;
     _records = {};
     _salt = null;
     _revision = 0;
+    _view = null;
+    _viewSource = null;
     notifyListeners();
   }
 

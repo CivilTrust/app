@@ -8,7 +8,7 @@ import 'document_guide.dart';
 import 'document_reader_parser.dart';
 import 'identity_service.dart';
 import 'mrz_ocr_service.dart';
-import 'mrz_scanner_page.dart';
+import 'mrz_scan_outcome.dart';
 
 /// Unified NFC identity card.
 /// In real mode (`!isMock`), opens the in-app live MRZ scanner. Camera frames
@@ -67,6 +67,14 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
   String? _mrzError;
 
   @override
+  void initState() {
+    super.initState();
+    // The parent keeps the BAC key for the lifetime of this creation session;
+    // after an interrupted NFC tap the card can retry without a new MRZ scan.
+    _hasSavedIdScan = widget.identityService?.hasBacKey ?? false;
+  }
+
+  @override
   void dispose() {
     _docController.dispose();
     _dobController.dispose();
@@ -96,8 +104,7 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
               bacKey == null ||
               bacKey.isEmpty) {
             setState(() {
-              _mrzError =
-                  'Thông tin giấy tờ chưa hợp lệ. Hãy quét lại rõ nét hoặc dùng nhập thủ công bên dưới.';
+              _mrzError = 'Thông tin giấy tờ chưa hợp lệ. Hãy quét lại rõ nét hoặc dùng nhập thủ công bên dưới.';
             });
             return;
           }
@@ -131,8 +138,7 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
       if (!mounted) return;
       setState(() {
         _ocrBusy = false;
-        _mrzError =
-            'Không mở được máy quét giấy tờ. Hãy thử lại hoặc dùng nhập thủ công bên dưới.';
+        _mrzError = 'Không mở được máy quét giấy tờ. Hãy thử lại hoặc dùng nhập thủ công bên dưới.';
       });
     }
   }
@@ -329,9 +335,8 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
               const TrustNotice(
                 tone: AppTone.info,
                 icon: Icons.lock_outline,
-                title: 'Khi ký, bạn sẽ chạm thẻ lần nữa',
-                message:
-                    'Để xác nhận đúng là bạn. Dữ liệu chỉ xử lý trên máy này.',
+                title: 'Chỉ cần xác thực một lần',
+                message: 'Danh tính đã đọc trong phiên tạo này được dùng khi ký; bạn không phải quét lại CCCD/Hộ chiếu. Chỉ quét lại nếu bấm "Đọc lại danh tính" hoặc đổi mẫu/vai trò.',
               ),
               if (widget.busy && !widget.isMock) ...[
                 const SizedBox(height: AppSpacing.xs),

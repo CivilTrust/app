@@ -34,12 +34,87 @@ import 'vault_views.dart';
   );
 }
 
+/// Two-step confirmation: consequences first, then typing XOA.
+Future<bool> _confirmVaultDestruction(BuildContext context) async {
+  final palette = AppPalette.of(context);
+  final first = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Xóa toàn bộ kho?'),
+      content: const Text(
+        'Toàn bộ hợp đồng, quyền thao tác và gói bằng chứng lưu trên máy này sẽ bị xóa vĩnh viễn. '
+        'Chỉ tiếp tục nếu bạn đã có gói khôi phục và mật khẩu của gói, hoặc chấp nhận mất toàn bộ dữ liệu.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog, false),
+          child: const Text('Hủy'),
+        ),
+        TextButton(
+          style: TextButton.styleFrom(foregroundColor: palette.alertText),
+          onPressed: () => Navigator.pop(dialog, true),
+          child: const Text('Tôi hiểu, tiếp tục'),
+        ),
+      ],
+    ),
+  );
+  if (first != true || !context.mounted) return false;
+
+  final typed = TextEditingController();
+  var canDelete = false;
+  try {
+    final second = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (dialog, setDialogState) => AlertDialog(
+          title: const Text('Xác nhận lần cuối'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Nhập XOA để xóa vĩnh viễn kho trên máy này. Thao tác này không thể hoàn tác.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: typed,
+                autofocus: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                textCapitalization: TextCapitalization.characters,
+                onChanged: (value) => setDialogState(
+                  () => canDelete = value.trim().toUpperCase() == 'XOA',
+                ),
+                decoration: const InputDecoration(labelText: 'XOA'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Hủy'),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: palette.alertText),
+              onPressed: canDelete ? () => Navigator.pop(dialog, true) : null,
+              child: const Text('Xóa vĩnh viễn'),
+            ),
+          ],
+        ),
+      ),
+    );
+    return second == true;
+  } finally {
+    WidgetsBinding.instance.addPostFrameCallback((_) => typed.dispose());
+  }
+}
+
 Future<bool> unlockVaultDialog(
   BuildContext context,
   AgreementVault vault,
 ) async {
   if (vault.unlocked) return true;
-  final exists = await vault.exists;
+  var exists = await vault.exists;
   if (!context.mounted) return false;
   final controller = TextEditingController();
   final confirmation = TextEditingController();
@@ -73,6 +148,34 @@ Future<bool> unlockVaultDialog(
                       ? 'Không mở được kho. Kiểm tra lại mật khẩu.'
                       : friendlyError(e);
                   busy = false;
+                });
+              }
+            }
+          }
+
+          Future<void> destroy() async {
+            final confirmed = await _confirmVaultDestruction(dialogContext);
+            if (!confirmed || !dialogContext.mounted) return;
+            setState(() {
+              busy = true;
+              error = null;
+            });
+            try {
+              await vault.destroy();
+              if (!dialogContext.mounted) return;
+              setState(() {
+                exists = false;
+                busy = false;
+                understood = false;
+                obscure = true;
+                controller.clear();
+                confirmation.clear();
+              });
+            } catch (e) {
+              if (dialogContext.mounted) {
+                setState(() {
+                  busy = false;
+                  error = friendlyError(e);
                 });
               }
             }
@@ -133,7 +236,7 @@ Future<bool> unlockVaultDialog(
                       const SizedBox(height: 10),
                       for (final line in const [
                         'Mật khẩu từ 12 ký tự; không dùng số căn cước, ngày sinh.',
-                        'Không có chức năng quên mật khẩu.',
+                        'Không có chức năng khôi phục mật khẩu; quên thì phải xóa kho và tạo lại.',
                         'Sau khi tạo, vào Hồ sơ → … → Sao lưu và bảo mật kho để xuất gói khôi phục.',
                         'Không gửi gói khôi phục cho bên kia của hợp đồng.',
                       ])
@@ -188,6 +291,27 @@ Future<bool> unlockVaultDialog(
                         ),
                       ),
                     ),
+                    if (exists) ...[
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: busy ? null : destroy,
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppTone.danger.foreground,
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, 40),
+                            textStyle: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          child: const Text(
+                            'Quên mật khẩu? Xóa kho và tạo lại',
+                          ),
+                        ),
+                      ),
+                    ],
                     if (!exists) ...[
                       const SizedBox(height: 8),
                       LinearProgressIndicator(

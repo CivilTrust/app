@@ -26,10 +26,16 @@ class WorkspaceService {
   final WorkspaceRepository repository;
   final validator = SessionValidator(const HashService(), MockPartySigner());
 
-  Map<String, dynamic> record(String localId) => vault.records.firstWhere(
-    (r) => r['localId'] == localId,
-    orElse: () => throw StateError('Không có hồ sơ trong kho đã mở.'),
-  );
+  Map<String, dynamic> record(String localId) {
+    // Copy only the requested record; reading the whole vault per call is O(size).
+    final direct = vault.recordById(localId);
+    if (direct != null) return direct;
+    return vault.records.firstWhere(
+      (r) => r['localId'] == localId,
+      orElse: () => throw StateError('Không có hồ sơ trong kho đã mở.'),
+    );
+  }
+
   SigningSession session(Map<String, dynamic> record) =>
       SigningSession.fromJson(
         Map<String, dynamic>.from(record['session'] as Map),

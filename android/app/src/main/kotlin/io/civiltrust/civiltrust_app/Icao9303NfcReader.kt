@@ -121,6 +121,15 @@ class Icao9303NfcReader(private val activity: Activity) {
             val dg1 = readEf(isoDep, sm, byteArrayOf(0x01, 0x01))
             val sod = readEf(isoDep, sm, byteArrayOf(0x01, 0x1D))
 
+            // Vietnamese CCCD stores the printed personal details (including
+            // permanent address) in DG13. It is optional on passports, so a
+            // failure must not abort the identity read.
+            var dg13: ByteArray? = null
+            try {
+                dg13 = readEf(isoDep, sm, byteArrayOf(0x01, 0x0D))
+            } catch (_: Throwable) {
+            }
+
             var dg15: ByteArray? = null
             var aaSignature: ByteArray? = null
             try {
@@ -136,6 +145,7 @@ class Icao9303NfcReader(private val activity: Activity) {
             val payload = hashMapOf<String, Any?>(
                 "dg1Base64" to Base64.encodeToString(dg1, Base64.NO_WRAP),
                 "sodBase64" to Base64.encodeToString(sod, Base64.NO_WRAP),
+                "dg13Base64" to dg13?.let { Base64.encodeToString(it, Base64.NO_WRAP) },
                 "dg15Base64" to dg15?.let { Base64.encodeToString(it, Base64.NO_WRAP) },
                 "aaSignatureBase64" to aaSignature?.let { Base64.encodeToString(it, Base64.NO_WRAP) },
                 "aaChallengeHex" to aaChallengeHex,
