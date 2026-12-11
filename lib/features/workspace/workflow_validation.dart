@@ -135,7 +135,33 @@ Future<void> validateWorkflow(
             note.trim().isEmpty) {
           throw const FormatException('Thiếu nội dung phản hồi/lý do.');
         }
-        detailsHash = hash.canonicalObjectHash(item);
+        if (action == WorkflowAction.escalateUnconfirmed) {
+          if (transferIndex < allTransfers.length) {
+            final t = allTransfers[transferIndex++];
+            TransferEvidence.validate(t, session.draft.id);
+            if (t['attachment'] == null) {
+              throw const FormatException(
+                'Tranh chấp bắt buộc phải kèm ảnh/PDF chứng từ chuyển khoản.',
+              );
+            }
+            detailsHash = hash.canonicalObjectHash({
+              'response': item,
+              'transfer': t,
+            });
+          } else {
+            final hasPriorProof = allTransfers
+                .take(transferIndex)
+                .any((t) => t['attachment'] != null);
+            if (!hasPriorProof) {
+              throw const FormatException(
+                'Tranh chấp bắt buộc phải kèm ảnh/PDF chứng từ chuyển khoản.',
+              );
+            }
+            detailsHash = hash.canonicalObjectHash(item);
+          }
+        } else {
+          detailsHash = hash.canonicalObjectHash(item);
+        }
       } else if ({
         WorkflowAction.requestChanges,
         WorkflowAction.decline,

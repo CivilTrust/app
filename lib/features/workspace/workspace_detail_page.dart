@@ -956,6 +956,92 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
     if (ok) await act(action);
   }
 
+  /// D1 · B báo A chưa xác nhận: mã giao dịch + chứng từ bắt buộc.
+  Future<void> escalateSheet() async {
+    final existingProof = session.transfer?['attachment'] != null;
+    feedback.text = session.transfer?['reference']?.toString() ?? '';
+    final ok = await showActionSheet(
+      context,
+      title: 'Báo Bên A chưa xác nhận',
+      description: 'Ghi mã giao dịch và đính kèm chứng từ chuyển khoản để khóa bằng chứng đối soát. Sau đó không bên nào hủy được hợp đồng; nếu A xác nhận muộn, hợp đồng vẫn hoàn tất.',
+      confirmLabel: 'Khóa bằng chứng đối soát',
+      style: CtaStyle.alert,
+      canSubmit: () =>
+          feedback.text.trim().isNotEmpty &&
+          ((attachment != null && attachmentReviewed) ||
+              (attachment == null && existingProof)),
+      body: (sheet, refresh) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sheetField(
+            feedback,
+            'Mã giao dịch ngân hàng (bắt buộc)',
+            helper: 'VD: FT2701020930 — được ký vào chuỗi sự kiện',
+            onChanged: refresh,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            existingProof
+                ? 'Chứng từ (đã có từ lúc báo chuyển)'
+                : 'Chứng từ chuyển khoản (bắt buộc)',
+            style: Theme.of(sheet).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 6),
+          if (attachment == null)
+            DropZone(
+              icon: Icons.upload_file,
+              title: existingProof
+                  ? 'Chọn tệp mới để thay thế (không bắt buộc)'
+                  : 'Tải lên ảnh hoặc PDF chuyển khoản',
+              subtitle: 'PNG, JPEG hoặc PDF · tối đa 1 MB',
+              onTap: busy
+                  ? null
+                  : () async {
+                      await pickAttachment();
+                      refresh();
+                    },
+            )
+          else ...[
+            LinkTile(
+              icon: TransferEvidence.mime(attachment!).startsWith('image/')
+                  ? Icons.image_outlined
+                  : Icons.picture_as_pdf_outlined,
+              title: TransferEvidence.mime(attachment!).startsWith('image/')
+                  ? 'Ảnh chứng từ'
+                  : 'Tệp PDF chứng từ',
+              subtitle: '${(attachment!.length / 1024).ceil()} KB',
+              onTap: null,
+              trailing: IconButton(
+                tooltip: 'Bỏ chứng từ',
+                icon: const Icon(Icons.close),
+                onPressed: () {
+                  setState(() {
+                    attachment = null;
+                    attachmentReviewed = false;
+                  });
+                  refresh();
+                },
+              ),
+            ),
+            CheckboxListTile(
+              value: attachmentReviewed,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              onChanged: (v) {
+                setState(() => attachmentReviewed = v ?? false);
+                refresh();
+              },
+              title: const Text(
+                'Tôi đã kiểm tra tệp và che thông tin nhạy cảm. Tệp được chia sẻ mã hóa với A.',
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    if (ok) await act(WorkflowAction.escalateUnconfirmed);
+  }
+
   Future<void> requestCancelSheet() => noteSheet(
     WorkflowAction.requestCancel,
     title: 'Đề nghị hủy thỏa thuận',
@@ -1351,18 +1437,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
               ? 'Mở đối soát sau ${disputeWait.inMinutes + 1} phút'
               : 'Báo A chưa xác nhận & khóa bằng chứng',
           style: CtaStyle.alert,
-          onPressed: busy || disputeWait > Duration.zero
-              ? null
-              : () => noteSheet(
-                  WorkflowAction.escalateUnconfirmed,
-                  title: 'Báo Bên A chưa xác nhận',
-                  description: 'Ghi lại mã giao dịch ngân hàng để khóa bằng chứng đối soát. Sau đó không bên nào hủy được hợp đồng; nếu A xác nhận muộn, hợp đồng vẫn hoàn tất.',
-                  fieldLabel: 'Mã giao dịch ngân hàng (bắt buộc)',
-                  helper: 'VD: FT2701020930 — được ký vào chuỗi sự kiện',
-                  initial: current.transfer?['reference']?.toString(),
-                  confirmLabel: 'Khóa bằng chứng đối soát',
-                  style: CtaStyle.alert,
-                ),
+          onPressed: busy || disputeWait > Duration.zero ? null : escalateSheet,
         ),
       _Stage.disputed => PinnedActions(
         label: 'Xuất gói bằng chứng (ZIP)',

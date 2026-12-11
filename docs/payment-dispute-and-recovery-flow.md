@@ -33,7 +33,7 @@ stateDiagram-v2
     bothSigned --> abandoned: B immediate / A after 10-min grace
     bothSigned --> awaitingReceipt: B calls reportTransfer (auto-ZIP + Notary)
     awaitingReceipt --> awaitingReceipt: A calls reportIssue (payer-proposal/1)
-    awaitingReceipt --> paymentDisputed: B calls escalateUnconfirmed (>= 10 min after transfer)
+    awaitingReceipt --> paymentDisputed: B explicitly submits escalateUnconfirmed (>= 10 min + transfer proof)
     awaitingReceipt --> paymentConfirmed: A calls confirmReceived
     paymentDisputed --> paymentConfirmed: A calls confirmReceived (late recovery)
     paymentConfirmed --> [*]: A calls finalize (PDF + ZIP + Notary SCT)
@@ -45,7 +45,7 @@ stateDiagram-v2
   - In `bothSigned` (both signed, no transfer reported yet), Payer B can abandon immediately (`Hủy & không chuyển tiền`), while Recipient A can abandon after a **10-minute grace window** (`WorkflowRules.abandonGrace`) so B has time to complete and report a transfer. Mutual `requestCancel` + `acceptCancel` remains instant anytime before transfer.
 - **No unilateral cancel or abandon after transfer**: Both `requestCancel` and `abandon` are permanently blocked once `reportTransfer` moves the agreement to `awaitingReceipt`, `paymentDisputed`, or `paymentConfirmed`.
 - **Same-card self-contract block**: Party A and Party B cannot sign the same agreement using the same CCCD/Passport (`ceremonyPartyCardTag` in `SessionValidator` and `validateWorkflow`).
-- **Required dispute note**: `escalateUnconfirmed` requires a non-empty note (max 500 chars, e.g., bank transaction reference / reason), hashed into the signed workflow event chain (`detailsHash`).
+- **Required dispute note & mandatory transfer proof (no auto-dispute)**: Reaching the 10-minute cooldown (`WorkflowRules.disputeCooldown`) **never** switches the session to `paymentDisputed` automatically; it only unlocks `escalateUnconfirmed` so the session remains `awaitingReceipt` unless Party B explicitly files a dispute. Calling `escalateUnconfirmed` requires both a non-empty note (max 500 chars) and a verified `TransferEvidence` attachment (PNG/JPEG/PDF uploaded at dispute time or previously attached during `reportTransfer`), hashed into the signed workflow event chain (`detailsHash`).
 
 ---
 
@@ -59,7 +59,7 @@ stateDiagram-v2
 
 ### Case B — B Transfers, A Does Not Confirm / Ghosts (`awaitingReceipt` -> `paymentDisputed`)
 1. B has already triggered `reportTransfer`, so the signed evidence hash is **already queued in Notary before the 23:59 UTC batching window** regardless of whether B opens a dispute yet.
-2. After a **10-minute cooldown** (`WorkflowRules.disputeCooldown`, enforced by both the client and `workspace-coordinator.js`), B can tap **`Báo A chưa xác nhận & khóa bằng chứng`** in [workspace_detail_page.dart](../lib/features/workspace/workspace_detail_page.dart), enter the bank transaction reference/note, and submit `escalateUnconfirmed` (`paymentDisputed`).
+2. Reaching the **10-minute cooldown** (`WorkflowRules.disputeCooldown`, enforced by both the client and `workspace-coordinator.js`) only unlocks the button — the state stays `awaitingReceipt` until B explicitly acts. When B taps **`Báo A chưa xác nhận & khóa bằng chứng`** in [workspace_detail_page.dart](../lib/features/workspace/workspace_detail_page.dart), B must enter the bank transaction reference/note **and** provide a transfer proof attachment (PNG/JPEG/PDF, either newly uploaded or already attached during `reportTransfer`) to submit `escalateUnconfirmed` (`paymentDisputed`).
 3. B can re-export the updated `.ctbundle` / ZIP containing the dispute record, both parties' NFC-verified `IdentityEvidence`, PQC/Ed25519 signatures, A's receiving bank details, and the attached Notary SCT.
 
 ### Case C — Late Recovery: A Confirms After `paymentDisputed` (`paymentDisputed` -> `paymentConfirmed`)
