@@ -154,7 +154,7 @@ void main() {
     () {
       expect(
         WorkflowRules.next(
-          AgreementState.paymentPending,
+          AgreementState.awaitingReceipt,
           PartyRole.partyB,
           PartyRole.partyA,
           WorkflowAction.escalateUnconfirmed,
@@ -206,4 +206,109 @@ void main() {
       );
     },
   );
+
+  test('enforces 10-minute cooldown before B can escalate unconfirmed transfer', () async {
+    final session = await workflowFixture(PartyRole.partyA);
+    final t0 = DateTime.utc(2026, 12, 11, 1, 0);
+
+    // Unknown transfer timestamp stays locked for full 10-minute cooldown.
+    expect(
+      WorkflowRules.remainingDisputeCooldown(session, now: t0),
+      const Duration(minutes: 10),
+    );
+
+    // 4 minutes after transfer -> 6 minutes remaining.
+    expect(
+      WorkflowRules.remainingDisputeCooldown(
+        session,
+        transferReportedAt: t0,
+        now: t0.add(const Duration(minutes: 4)),
+      ),
+      const Duration(minutes: 6),
+    );
+
+    // At 10 minutes -> unlocked (Duration.zero).
+    expect(
+      WorkflowRules.remainingDisputeCooldown(
+        session,
+        transferReportedAt: t0,
+        now: t0.add(const Duration(minutes: 10)),
+      ),
+      Duration.zero,
+    );
+  });
+
+  test('smart pre-transfer abandon: immediate when incomplete, 10-min grace for A in bothSigned, blocked after transfer', () async {
+    final session = await workflowFixture(PartyRole.partyA);
+    final t0 = session.partyB!.signedAt;
+
+    // Draft / incomplete signatures -> allowed immediately.
+    expect(
+      WorkflowRules.next(
+        AgreementState.draft,
+        PartyRole.partyB,
+        PartyRole.partyB,
+        WorkflowAction.abandon,
+        payerProposal: true,
+      ),
+      AgreementState.abandoned,
+    );
+    expect(
+      WorkflowRules.next(
+        AgreementState.partyASigned,
+        PartyRole.partyA,
+        PartyRole.partyA,
+        WorkflowAction.abandon,
+      ),
+      AgreementState.abandoned,
+    );
+
+    // In bothSigned: B can abandon immediately; A waits 10-minute grace.
+    expect(
+      WorkflowRules.remainingAbandonCooldown(
+        session.copyWith(state: AgreementState.bothSigned),
+        actor: PartyRole.partyB,
+        now: t0,
+      ),
+      Duration.zero,
+    );
+    expect(
+      WorkflowRules.remainingAbandonCooldown(
+        session.copyWith(state: AgreementState.bothSigned),
+        actor: PartyRole.partyA,
+        bothSignedAt: t0,
+        now: t0.add(const Duration(minutes: 3)),
+      ),
+      const Duration(minutes: 7),
+    );
+    expect(
+      WorkflowRules.remainingAbandonCooldown(
+        session.copyWith(state: AgreementState.bothSigned),
+        actor: PartyRole.partyA,
+        bothSignedAt: t0,
+        now: t0.add(const Duration(minutes: 10)),
+      ),
+      Duration.zero,
+    );
+
+    // Blocked after transfer is reported.
+    expect(
+      () => WorkflowRules.next(
+        AgreementState.awaitingReceipt,
+        PartyRole.partyA,
+        PartyRole.partyA,
+        WorkflowAction.abandon,
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => WorkflowRules.next(
+        AgreementState.paymentDisputed,
+        PartyRole.partyB,
+        PartyRole.partyA,
+        WorkflowAction.abandon,
+      ),
+      throwsFormatException,
+    );
+  });
 }

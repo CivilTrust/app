@@ -533,7 +533,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     await SessionValidator(hash, signer).validate(snapshot.value);
     session = snapshot.value;
     version = snapshot.version;
-    if (session!.state == AgreementState.paymentPending) {
+    if (session!.state == AgreementState.awaitingReceipt) {
       message = 'Bên B báo đã chuyển khoản. Hãy kiểm tra app ngân hàng.';
     } else if (session!.partyB != null) {
       message = 'Bên B đã ký, đang chờ Bên B chuyển khoản.';
@@ -543,7 +543,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
   });
 
   Future<void> finalize() => _run(() async {
-    if (session?.state != AgreementState.paymentPending) {
+    if (session?.state != AgreementState.awaitingReceipt) {
       throw StateError('Bên B chưa đánh dấu đã chuyển khoản.');
     }
     await SessionValidator(
@@ -1289,7 +1289,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
   Widget _shareStep() {
     final draft = session!.draft;
     final bSigned = session!.partyB != null;
-    final transferSent = session!.state == AgreementState.paymentPending;
+    final transferSent = session!.state == AgreementState.awaitingReceipt;
     return Column(
       children: [
         SectionCard(

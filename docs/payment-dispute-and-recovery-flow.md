@@ -20,17 +20,30 @@ Two workflow profiles are supported ([workflow_rules.dart](../lib/features/works
 
 ```mermaid
 stateDiagram-v2
-    [*] --> bothSigned: Both parties signed (NFC + PQC/Ed25519)
-    bothSigned --> paymentPending: B calls reportTransfer
-    paymentPending --> paymentPending: A calls reportIssue (payer-proposal/1)
-    paymentPending --> paymentDisputed: B calls escalateUnconfirmed (with ref/note)
-    paymentPending --> paymentConfirmed: A calls confirmReceived
+    [*] --> draft: Creator drafts / B proposes
+    draft --> abandoned: Creator withdraws (abandon)
+    draft --> declined: A declines (payer-proposal/1)
+    draft --> contentFrozen: A approves terms & bank
+    contentFrozen --> partyASigned: First signer signs
+    partyASigned --> bothSigned: Second signer signs
+    contentFrozen --> abandoned: Either party abandons (unsigned)
+    partyASigned --> abandoned: Either party abandons (incomplete sigs)
+    bothSigned --> cancelRequested: Either calls requestCancel
+    cancelRequested --> cancelled: Other calls acceptCancel
+    bothSigned --> abandoned: B immediate / A after 10-min grace
+    bothSigned --> awaitingReceipt: B calls reportTransfer (auto-ZIP + Notary)
+    awaitingReceipt --> awaitingReceipt: A calls reportIssue (payer-proposal/1)
+    awaitingReceipt --> paymentDisputed: B calls escalateUnconfirmed (>= 10 min after transfer)
+    awaitingReceipt --> paymentConfirmed: A calls confirmReceived
     paymentDisputed --> paymentConfirmed: A calls confirmReceived (late recovery)
     paymentConfirmed --> [*]: A calls finalize (PDF + ZIP + Notary SCT)
 ```
 
 ### Guardrails
-- **No unilateral cancel after transfer**: `WorkflowAction.requestCancel` is only valid up to `bothSigned`. Once `paymentPending` or `paymentDisputed` is reached, neither party can cancel the agreement.
+- **Flexible pre-transfer discard (`abandon`)**:
+  - In `draft` (creator only) or incomplete-signature states (`contentFrozen`, `partyASigned`, `partyBSigned`, or `cancelRequested` before `bothSigned`), either side can withdraw/abandon immediately without being blocked by a ghosting counterparty (`abandoned`, `RecordBucket.done`).
+  - In `bothSigned` (both signed, no transfer reported yet), Payer B can abandon immediately (`Hủy & không chuyển tiền`), while Recipient A can abandon after a **10-minute grace window** (`WorkflowRules.abandonGrace`) so B has time to complete and report a transfer. Mutual `requestCancel` + `acceptCancel` remains instant anytime before transfer.
+- **No unilateral cancel or abandon after transfer**: Both `requestCancel` and `abandon` are permanently blocked once `reportTransfer` moves the agreement to `awaitingReceipt`, `paymentDisputed`, or `paymentConfirmed`.
 - **Same-card self-contract block**: Party A and Party B cannot sign the same agreement using the same CCCD/Passport (`ceremonyPartyCardTag` in `SessionValidator` and `validateWorkflow`).
 - **Required dispute note**: `escalateUnconfirmed` requires a non-empty note (max 500 chars, e.g., bank transaction reference / reason), hashed into the signed workflow event chain (`detailsHash`).
 
@@ -38,18 +51,16 @@ stateDiagram-v2
 
 ## 3. Case-by-Case Handling
 
-### Case A — Normal Confirmation (`paymentPending` -> `paymentConfirmed`)
-1. B transfers via bank app and triggers `reportTransfer` (`paymentPending`).
-2. A verifies incoming funds in their bank app and triggers `confirmReceived` (`paymentConfirmed`).
-3. A calls `finalize(id)` ([workspace_artifacts.dart](../lib/features/workspace/workspace_artifacts.dart)) to build/publish the final bundle, submit `documentHash` to Notary, and attach the SCT.
+### Case A — Normal Confirmation (`awaitingReceipt` -> `paymentConfirmed`)
+1. B transfers via bank app and triggers `reportTransfer` (`awaitingReceipt`).
+2. Immediately after `reportTransfer`, the client builds/zips the current signed evidence bundle (`saveDisputeEvidence`) and submits `documentHash` to Notary (if enabled), attaching the SCT locally **while keeping the agreement in `awaitingReceipt`** (waiting for A).
+3. A verifies incoming funds in their bank app and triggers `confirmReceived` (`paymentConfirmed`).
+4. A calls `finalize(id)` ([workspace_artifacts.dart](../lib/features/workspace/workspace_artifacts.dart)) to build/publish the final bundle (`archiveState == paymentConfirmed`), submit `documentHash` to Notary (`200 OK` if unchanged in `payer-proposal/1`), and attach the SCT.
 
-### Case B — B Transfers, A Does Not Confirm / Ghosts (`paymentPending` -> `paymentDisputed`)
-1. B is in `paymentPending` and A does not respond.
-2. B taps **`Báo A chưa xác nhận & khóa bằng chứng`** in [workspace_detail_page.dart](../lib/features/workspace/workspace_detail_page.dart), enters the bank transaction reference/note, and submits `escalateUnconfirmed` (`paymentDisputed`).
-3. B taps **`Lưu / khôi phục gói hồ sơ ở trạng thái hiện tại`**, which runs `saveDisputeEvidence(id)`:
-   - Validates both signatures (`requirePartyB: true`).
-   - Builds the signed PDF + `.ctbundle` / ZIP (containing both parties' NFC-verified `IdentityEvidence`, PQC/Ed25519 signatures, A's receiving bank details, and B's transfer/dispute events).
-   - Submits `documentHash` (`keccak256(agreement.pdf)`) to the Notary service (if enabled) so it enters the daily Merkle tree and attaches the returned SCT locally.
+### Case B — B Transfers, A Does Not Confirm / Ghosts (`awaitingReceipt` -> `paymentDisputed`)
+1. B has already triggered `reportTransfer`, so the signed evidence hash is **already queued in Notary before the 23:59 UTC batching window** regardless of whether B opens a dispute yet.
+2. After a **10-minute cooldown** (`WorkflowRules.disputeCooldown`, enforced by both the client and `workspace-coordinator.js`), B can tap **`Báo A chưa xác nhận & khóa bằng chứng`** in [workspace_detail_page.dart](../lib/features/workspace/workspace_detail_page.dart), enter the bank transaction reference/note, and submit `escalateUnconfirmed` (`paymentDisputed`).
+3. B can re-export the updated `.ctbundle` / ZIP containing the dispute record, both parties' NFC-verified `IdentityEvidence`, PQC/Ed25519 signatures, A's receiving bank details, and the attached Notary SCT.
 
 ### Case C — Late Recovery: A Confirms After `paymentDisputed` (`paymentDisputed` -> `paymentConfirmed`)
 1. `WorkflowRules.next` permits `WorkflowAction.confirmReceived` from `paymentDisputed` for `PartyRole.partyA`.
@@ -73,6 +84,6 @@ stateDiagram-v2
    - In `payer-proposal/1`, `agreement.pdf` is frozen at `bothSigned` (`signedArchive`), so B's `saveDisputeEvidence` and A's later `_finalizePayer` submit the **exact same `documentHash`** (one Merkle leaf, idempotent `200 OK` on second submit).
    - In `creator-independent/1`, `artifacts.build(current)` renders `agreement.pdf` from the current session state. If B submits `saveDisputeEvidence` (`paymentDisputed`) and A later confirms and calls `finalize` (`paymentConfirmed`), Notary records **two** valid Merkle leaves (one for the disputed snapshot, one for the confirmed snapshot).
 2. **Pre-confirmation local `archive` on Device A**:
-   - In `creator-independent/1`, `finalize(id)` checks `record['archive'] == null` before calling `artifacts.build(current)`. If A saved a pre-confirmation archive locally before confirming receipt, `finalize(id)` will reuse that cached `local(id)` archive rather than rebuilding with `paymentConfirmed`.
+   - Solved via `archiveState`: local archives store `'archiveState': current.state.name`, and `finalize(id)` only reuses a cached local archive if `archiveState == 'paymentConfirmed'`; otherwise it rebuilds the `paymentConfirmed` bundle cleanly.
 3. **Idempotent `200 OK` SCT metadata**:
    - An idempotent `200 OK` response from Notary may omit `sct.signer`; `SctVerifier` recovers the signer address directly from the ECDSA signature.

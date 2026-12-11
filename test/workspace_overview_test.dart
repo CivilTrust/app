@@ -72,7 +72,7 @@ void main() {
         contains('Chuyển khoản'),
       );
       expect(overviewOf(record('partyA'), both).bucket, RecordBucket.waiting);
-      final pending = session(AgreementState.paymentPending);
+      final pending = session(AgreementState.awaitingReceipt);
       expect(
         overviewOf(record('partyA'), pending).headline,
         contains('xác nhận đã nhận'),

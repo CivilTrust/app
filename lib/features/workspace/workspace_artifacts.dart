@@ -93,7 +93,11 @@ class WorkspaceArtifacts {
       throw StateError('A chưa xác nhận nhận tiền.');
     }
     await workspace.validator.validate(current, requirePartyB: true);
-    var bundle = record['archive'] == null
+    final cachedArchive = record['archive'] as Map?;
+    final hasConfirmedArchive =
+        cachedArchive != null &&
+        cachedArchive['archiveState'] == AgreementState.paymentConfirmed.name;
+    var bundle = !hasConfirmedArchive
         ? await artifacts.build(current)
         : await local(id);
     // This write completes BEFORE notary or remote finalization. Never regenerate
@@ -101,6 +105,7 @@ class WorkspaceArtifacts {
     var archive = <String, dynamic>{
       'zip': base64UrlNoPadding(bundle.zip),
       'documentHash': bundle.evidence.documentHash,
+      'archiveState': current.state.name,
       'note': config.notaryEnabled
           ? 'Chưa nhận SCT'
           : 'Notary đã tắt; ZIP offline, không có SCT.',
@@ -150,7 +155,7 @@ class WorkspaceArtifacts {
   };
 
   /// Builds and saves an evidence bundle for an unconfirmed or disputed
-  /// transfer (`paymentPending` / `paymentDisputed`) and submits its PDF hash
+  /// transfer (`awaitingReceipt` / `paymentDisputed`) and submits its PDF hash
   /// to the Notary Merkle tree when enabled, so Party B has an anchored
   /// timestamp + SCT even if Party A never confirms receipt.
   Future<ArtifactBundle> saveDisputeEvidence(String id) async {
@@ -162,7 +167,7 @@ class WorkspaceArtifacts {
     if (current.partyA == null || current.partyB == null) {
       throw StateError('Chưa đủ hai chữ ký.');
     }
-    if (current.state != AgreementState.paymentPending &&
+    if (current.state != AgreementState.awaitingReceipt &&
         current.state != AgreementState.paymentDisputed) {
       throw StateError('Chỉ dùng khi đang chờ A xác nhận hoặc đang đối soát.');
     }
@@ -172,12 +177,15 @@ class WorkspaceArtifacts {
         : (record['archive'] == null
               ? await artifacts.build(current)
               : await local(id));
-    var archive = _archive(
-      bundle,
-      config.notaryEnabled
-          ? 'Đã lưu bằng chứng đối soát; đang chờ SCT Notary.'
-          : 'Notary đã tắt; ZIP đối soát offline, không có SCT.',
-    );
+    var archive = {
+      ..._archive(
+        bundle,
+        config.notaryEnabled
+            ? 'Đã lưu bằng chứng chờ xác nhận; đang gửi SCT Notary.'
+            : 'Notary đã tắt; ZIP offline, không có SCT.',
+      ),
+      'archiveState': current.state.name,
+    };
     await workspace.vault.put(id, {...workspace.record(id), 'archive': archive});
     if (config.notaryEnabled && bundle.evidence.signedCommitment == null) {
       try {
@@ -195,12 +203,15 @@ class WorkspaceArtifacts {
           throw const FormatException('SCT không hợp lệ hoặc chưa hỗ trợ');
         }
         bundle = artifacts.attachNotary(bundle, sct.toJson());
-        archive = _archive(
-          bundle,
-          status == SctVerificationStatus.valid
-              ? 'Bằng chứng đối soát đã nhận SCT hợp lệ và đưa vào cây Merkle.'
-              : 'Bằng chứng đối soát đã gửi Notary (có SCT, chưa cấu hình trust policy).',
-        );
+        archive = {
+          ..._archive(
+            bundle,
+            status == SctVerificationStatus.valid
+                ? 'Đã gửi Notary (SCT hợp lệ, đưa vào cây Merkle) — giữ trạng thái hiện tại.'
+                : 'Đã gửi Notary (có SCT, chưa cấu hình trust policy) — giữ trạng thái hiện tại.',
+          ),
+          'archiveState': current.state.name,
+        };
         await workspace.vault.put(id, {
           ...workspace.record(id),
           'archive': archive,

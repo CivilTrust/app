@@ -122,6 +122,13 @@ RecordOverview overviewOf(Map<String, dynamic> record, SigningSession session) {
       detail: 'Thỏa thuận đã đóng trước khi thanh toán.',
     );
   }
+  if (session.state == AgreementState.abandoned) {
+    return const RecordOverview(
+      bucket: RecordBucket.done,
+      headline: 'Đã hủy trước khi chuyển tiền',
+      detail: 'Thỏa thuận đã đóng trước khi phát sinh chuyển khoản.',
+    );
+  }
   if (record['version'] == 0) {
     return const RecordOverview(
       bucket: RecordBucket.action,
@@ -174,7 +181,7 @@ RecordOverview overviewOf(Map<String, dynamic> record, SigningSession session) {
       bucket: RecordBucket.action,
       headline: _actionText(mine, payer),
       detail:
-          session.state == AgreementState.paymentPending &&
+          session.state == AgreementState.awaitingReceipt &&
               session.response?['action'] == 'reportIssue'
           ? 'Bạn đã báo chưa thấy tiền; kiểm tra lại ngân hàng.'
           : null,
@@ -239,7 +246,7 @@ List<TimelineEntry> timelineOf(
     AgreementState.contentFrozen => 2,
     AgreementState.partyASigned || AgreementState.partyBSigned => 3,
     AgreementState.bothSigned => 4,
-    AgreementState.paymentPending || AgreementState.paymentDisputed => 5,
+    AgreementState.awaitingReceipt || AgreementState.paymentDisputed => 5,
     AgreementState.paymentConfirmed => finalized ? 7 : 6,
     AgreementState.cancelRequested =>
       session.partyA != null && session.partyB != null
@@ -247,13 +254,14 @@ List<TimelineEntry> timelineOf(
           : session.partyA != null || session.partyB != null
           ? 3
           : 2,
-    AgreementState.cancelled => 2,
+    AgreementState.cancelled || AgreementState.abandoned => 2,
     _ => finalized ? 7 : 6,
   };
   final closed =
       session.state == AgreementState.declined ||
       session.state == AgreementState.changesRequested ||
-      session.state == AgreementState.cancelled;
+      session.state == AgreementState.cancelled ||
+      session.state == AgreementState.abandoned;
   return [
     for (var i = 0; i < labels.length; i++)
       TimelineEntry(

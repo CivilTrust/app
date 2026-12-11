@@ -13,11 +13,64 @@ enum WorkflowAction {
   requestCancel,
   acceptCancel,
   rejectCancel,
+  abandon,
 }
 
 class WorkflowRules {
   static const profile = 'creator-independent/1';
   static const payerProfile = 'payer-proposal/1';
+  static const disputeCooldown = Duration(minutes: 10);
+  static const abandonGrace = Duration(minutes: 10);
+
+  /// Returns how long Party B must still wait before escalating an unconfirmed
+  /// transfer (`escalateUnconfirmed`), or [Duration.zero] once 10 minutes have
+  /// passed since [reportTransfer].
+  static Duration remainingDisputeCooldown(
+    SigningSession session, {
+    DateTime? transferReportedAt,
+    DateTime? now,
+  }) {
+    final reported =
+        transferReportedAt ??
+        DateTime.tryParse(session.transfer?['reportedAt']?.toString() ?? '');
+    if (reported == null) return disputeCooldown;
+    final elapsed = (now ?? DateTime.now()).toUtc().difference(
+      reported.toUtc(),
+    );
+    if (elapsed >= disputeCooldown) return Duration.zero;
+    return disputeCooldown - elapsed;
+  }
+
+  /// Returns how long [actor] must wait before unilaterally abandoning an
+  /// agreement before transfer. Immediate (`Duration.zero`) in `draft`,
+  /// partial-signature states, or for Payer `partyB` in `bothSigned`;
+  /// Recipient `partyA` waits [abandonGrace] (10 minutes) after `bothSigned`
+  /// so `partyB` has time to transfer and report.
+  static Duration remainingAbandonCooldown(
+    SigningSession session, {
+    required PartyRole actor,
+    DateTime? bothSignedAt,
+    DateTime? now,
+  }) {
+    final effective = session.state == AgreementState.cancelRequested
+        ? stateBeforeCancel(session)
+        : session.state;
+    if (effective != AgreementState.bothSigned || actor == PartyRole.partyB) {
+      return Duration.zero;
+    }
+    final signedA = session.partyA?.signedAt;
+    final signedB = session.partyB?.signedAt;
+    final fallbackSigned = signedA != null && signedB != null
+        ? (signedA.isAfter(signedB) ? signedA : signedB)
+        : (signedA ?? signedB);
+    final lockedAt = bothSignedAt ?? fallbackSigned;
+    if (lockedAt == null) return abandonGrace;
+    final elapsed = (now ?? DateTime.now()).toUtc().difference(
+      lockedAt.toUtc(),
+    );
+    if (elapsed >= abandonGrace) return Duration.zero;
+    return abandonGrace - elapsed;
+  }
   static bool isPayerProposal(AgreementDraft draft) =>
       draft.fields['workflowProfile'] == payerProfile;
   static bool supports(AgreementDraft draft) =>
@@ -84,17 +137,17 @@ class WorkflowRules {
         if (actor == PartyRole.partyB &&
             (state == AgreementState.bothSigned ||
                 (payerProposal &&
-                    state == AgreementState.paymentPending &&
+                    state == AgreementState.awaitingReceipt &&
                     hasPendingIssue))) {
-          return AgreementState.paymentPending;
+          return AgreementState.awaitingReceipt;
         }
       case WorkflowAction.escalateUnconfirmed:
-        if (state == AgreementState.paymentPending &&
+        if (state == AgreementState.awaitingReceipt &&
             actor == PartyRole.partyB) {
           return AgreementState.paymentDisputed;
         }
       case WorkflowAction.confirmReceived:
-        if ((state == AgreementState.paymentPending ||
+        if ((state == AgreementState.awaitingReceipt ||
                 state == AgreementState.paymentDisputed) &&
             actor == PartyRole.partyA) {
           return AgreementState.paymentConfirmed;
@@ -110,7 +163,7 @@ class WorkflowRules {
         }
       case WorkflowAction.reportIssue:
         if (payerProposal &&
-            state == AgreementState.paymentPending &&
+            state == AgreementState.awaitingReceipt &&
             !hasPendingIssue &&
             actor == PartyRole.partyA) {
           return state;
@@ -134,6 +187,21 @@ class WorkflowRules {
             (cancelRequestedBy == null || cancelRequestedBy != actor)) {
           return previousState ?? AgreementState.contentFrozen;
         }
+      case WorkflowAction.abandon:
+        final preState = state == AgreementState.cancelRequested
+            ? (previousState ?? AgreementState.contentFrozen)
+            : state;
+        if (preState == AgreementState.draft && actor == creatorRole) {
+          return AgreementState.abandoned;
+        }
+        if (const {
+          AgreementState.contentFrozen,
+          AgreementState.partyASigned,
+          AgreementState.partyBSigned,
+          AgreementState.bothSigned,
+        }.contains(preState)) {
+          return AgreementState.abandoned;
+        }
     }
     throw const FormatException(
       'Hành động không đúng vai trò hoặc trạng thái.',
@@ -153,7 +221,7 @@ class WorkflowRules {
           ? 'B đã ký — chờ A ký'
           : 'Đã đủ chữ ký',
     AgreementState.bothSigned => 'Đủ hai chữ ký — chờ B báo chuyển',
-    AgreementState.paymentPending =>
+    AgreementState.awaitingReceipt =>
       session.response?['action'] == 'reportIssue'
           ? 'A báo chưa thấy tiền/có sai lệch — B có thể gửi lại thông tin chuyển khoản'
           : 'B đã báo chuyển — chờ A xác nhận',
@@ -166,6 +234,7 @@ class WorkflowRules {
     AgreementState.cancelRequested =>
       '${cancelRequester(session)?.label ?? 'Một bên'} đề nghị hủy thỏa thuận — chờ bên kia xác nhận',
     AgreementState.cancelled => 'Hai bên đã đồng thuận hủy thỏa thuận',
+    AgreementState.abandoned => 'Đã hủy / rút thỏa thuận trước khi chuyển tiền',
     _ => 'Hồ sơ bằng chứng',
   };
 }

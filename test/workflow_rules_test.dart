@@ -68,7 +68,7 @@ void main() {
         );
         expect(
           () => WorkflowRules.next(
-            AgreementState.paymentPending,
+            AgreementState.awaitingReceipt,
             PartyRole.partyB,
             creator,
             WorkflowAction.confirmReceived,

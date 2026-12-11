@@ -245,16 +245,21 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
     received = false;
     loadBank();
     message = 'Đã lưu và gửi thao tác cho bên kia.';
-    if (WorkflowRules.isPayerProposal(session.draft) &&
-        session.partyA != null &&
-        session.partyB != null) {
+    if (action == WorkflowAction.reportTransfer ||
+        action == WorkflowAction.escalateUnconfirmed ||
+        (WorkflowRules.isPayerProposal(session.draft) &&
+            session.partyA != null &&
+            session.partyB != null)) {
       try {
         if (action == WorkflowAction.confirmReceived) {
           await artifacts.finalize(widget.localId);
+        } else if (action == WorkflowAction.reportTransfer ||
+            action == WorkflowAction.escalateUnconfirmed) {
+          await artifacts.saveDisputeEvidence(widget.localId);
         } else {
           await artifacts.savePayerStage(widget.localId);
         }
-        message = 'Đã đồng bộ thao tác và lưu gói hồ sơ. PDF hợp đồng nguyên bản không đổi; thanh toán là ghi nhận riêng.';
+        message = 'Đã đồng bộ thao tác, đóng gói ZIP và gửi Notary (nếu bật).';
         attachment = null;
         transferDeclared = false;
         attachmentReviewed = false;
@@ -364,6 +369,15 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
         'Tiếp tục thỏa thuận',
         false,
       ),
+      WorkflowAction.abandon => (
+        'Hủy thỏa thuận này?',
+        [
+          'Thỏa thuận sẽ đóng lại ngay lập tức (chưa có chuyển khoản nào được ghi nhận).',
+          'Các chữ ký/lịch sử trước đó (nếu có) vẫn được giữ làm nhật ký đối chiếu.',
+        ],
+        'Xác nhận hủy thỏa thuận',
+        true,
+      ),
     };
     if (await confirmIrreversible(
       context,
@@ -372,6 +386,17 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
       confirmLabel: label,
       destructive: destructive,
     )) {
+      if (action == WorkflowAction.escalateUnconfirmed &&
+          feedback.text.trim().isEmpty) {
+        feedback.text = 'Đã chuyển khoản nhưng Bên A chưa xác nhận';
+      }
+      if (action == WorkflowAction.abandon && feedback.text.trim().isEmpty) {
+        feedback.text = switch (session.state) {
+          AgreementState.draft => 'Người tạo rút đề xuất',
+          AgreementState.bothSigned => 'Hủy do chưa phát sinh chuyển khoản',
+          _ => 'Hủy do chưa đủ chữ ký xác nhận',
+        };
+      }
       await act(action);
     }
   }
@@ -1029,7 +1054,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
         if (current.partyA != null &&
             current.partyB != null &&
             (payer ||
-                current.state == AgreementState.paymentPending ||
+                current.state == AgreementState.awaitingReceipt ||
                 current.state == AgreementState.paymentDisputed))
           MoreMenuEntry(
             icon: Icons.inventory_2_outlined,
@@ -1040,7 +1065,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                   role == PartyRole.partyA &&
                   local['finalized'] != true) {
                 await artifacts.finalize(widget.localId);
-              } else if (current.state == AgreementState.paymentPending ||
+              } else if (current.state == AgreementState.awaitingReceipt ||
                   current.state == AgreementState.paymentDisputed) {
                 await artifacts.saveDisputeEvidence(widget.localId);
               } else {
@@ -1153,10 +1178,30 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
     final responseNote = current.response?['note']?.toString().trim() ?? '';
     final responseAction = current.response?['action'];
     final otherLabel = role.other.businessLabel(current.draft.templateId);
+    final disputeWait = WorkflowRules.remainingDisputeCooldown(
+      current,
+      transferReportedAt: DateTime.tryParse(
+        local['transferReportedAt']?.toString() ?? '',
+      ),
+    );
+    final abandonWait = WorkflowRules.remainingAbandonCooldown(
+      current,
+      actor: role,
+      bothSignedAt: DateTime.tryParse(local['bothSignedAt']?.toString() ?? ''),
+    );
+    final abandonLabel = switch (current.state) {
+      AgreementState.draft => 'Rút / hủy đề xuất này',
+      AgreementState.bothSigned when role == PartyRole.partyA =>
+        abandonWait > Duration.zero
+            ? 'Hủy do B chưa chuyển (sau ${abandonWait.inMinutes + 1} phút)'
+            : 'Hủy vì B chưa chuyển tiền',
+      AgreementState.bothSigned => 'Hủy & không chuyển tiền',
+      _ => 'Hủy thỏa thuận (bên kia chưa ký)',
+    };
 
     final stage = switch (current.state) {
       _ when local['version'] == 0 => _Stage.resume,
-      AgreementState.cancelled => _Stage.cancelled,
+      AgreementState.cancelled || AgreementState.abandoned => _Stage.cancelled,
       AgreementState.cancelRequested
           when allows(WorkflowAction.acceptCancel) ||
               allows(WorkflowAction.rejectCancel) =>
@@ -1172,7 +1217,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
       _ when allows(WorkflowAction.confirmReceived) => _Stage.confirm,
       AgreementState.paymentDisputed when role == PartyRole.partyB =>
         _Stage.disputed,
-      AgreementState.paymentPending when role == PartyRole.partyB =>
+      AgreementState.awaitingReceipt when role == PartyRole.partyB =>
         _Stage.transferred,
       _ when overview.bucket == RecordBucket.done => _Stage.done,
       _
@@ -1201,6 +1246,8 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
     final headline = switch (stage) {
       _Stage.invite =>
         mySignature != null ? 'Bạn đã ký xong' : 'Mời $otherLabel tham gia',
+      _Stage.cancelled when current.state == AgreementState.abandoned =>
+        'Thỏa thuận đã được hủy',
       _Stage.cancelled => 'Hai bên đã đồng thuận hủy',
       _Stage.cancelIncoming =>
         '${_nameOf(otherSignature) ?? WorkflowRules.cancelRequester(current)?.label ?? 'Bên kia'} đề nghị hủy thỏa thuận',
@@ -1300,9 +1347,11 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
       ),
       _Stage.transferred when allows(WorkflowAction.escalateUnconfirmed) =>
         PinnedActions(
-          label: 'Báo A chưa xác nhận & khóa bằng chứng',
+          label: disputeWait > Duration.zero
+              ? 'Mở đối soát sau ${disputeWait.inMinutes + 1} phút'
+              : 'Báo A chưa xác nhận & khóa bằng chứng',
           style: CtaStyle.alert,
-          onPressed: busy
+          onPressed: busy || disputeWait > Duration.zero
               ? null
               : () => noteSheet(
                   WorkflowAction.escalateUnconfirmed,
@@ -1523,9 +1572,11 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
           if (stage == _Stage.transferred &&
               allows(WorkflowAction.escalateUnconfirmed)) ...[
             const SizedBox(height: AppSpacing.lg),
-            const TrustNotice(
+            TrustNotice(
               title: 'Đã chuyển mà Bên A chưa xác nhận?',
-              message: 'Ghi lại mã giao dịch ngân hàng để khóa bằng chứng đối soát. Sau đó không bên nào hủy được hợp đồng; bạn xuất được gói PDF/ZIP có đủ 2 chữ ký và danh tính.',
+              message: disputeWait > Duration.zero
+                  ? 'Cho Bên A ${disputeWait.inMinutes + 1} phút nữa để kiểm tra ngân hàng. Sau đó bạn có thể khóa bằng chứng đối soát bằng mã giao dịch.'
+                  : 'Ghi lại mã giao dịch ngân hàng để khóa bằng chứng đối soát. Sau đó không bên nào hủy được hợp đồng; bạn xuất được gói PDF/ZIP có đủ 2 chữ ký và danh tính.',
             ),
           ],
         ],
@@ -1560,8 +1611,18 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
           InfoTable(
             rows: [
               info(
-                'Đề nghị bởi',
-                WorkflowRules.cancelRequester(current)?.label ?? '—',
+                current.state == AgreementState.abandoned
+                    ? 'Hủy bởi'
+                    : 'Đề nghị bởi',
+                (current.state == AgreementState.abandoned
+                            ? PartyRole.values
+                                  .where(
+                                    (r) => r.name == current.response?['by'],
+                                  )
+                                  .firstOrNull
+                            : WorkflowRules.cancelRequester(current))
+                        ?.label ??
+                    '—',
               ),
               info('Mã hợp đồng', agreementCode(current.draft.id), mono: true),
               if (responseNote.isNotEmpty) info('Lý do', responseNote),
@@ -1754,6 +1815,18 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                   title: 'Đề nghị hủy thỏa thuận',
                   subtitle: 'Chỉ trước khi thanh toán, cần bên kia đồng ý',
                   onTap: busy ? null : requestCancelSheet,
+                ),
+              if (stage != _Stage.cancelled && allows(WorkflowAction.abandon))
+                LinkTile(
+                  icon: Icons.delete_sweep_outlined,
+                  title: abandonLabel,
+                  subtitle: 'Đóng ngay, chưa có chuyển khoản nào được ghi nhận',
+                  onTap: busy || abandonWait > Duration.zero
+                      ? null
+                      : () {
+                          feedback.clear();
+                          confirmAndAct(WorkflowAction.abandon);
+                        },
                 ),
               Theme(
                 data: Theme.of(context)

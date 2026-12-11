@@ -143,7 +143,7 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
     if (snapshot.value.payment != null) {
       step = 4;
       message = 'Bên A đã xác nhận nhận tiền và đóng gói hồ sơ.';
-    } else if (snapshot.value.state == AgreementState.paymentPending) {
+    } else if (snapshot.value.state == AgreementState.awaitingReceipt) {
       step = 4;
       message = 'Bạn đã báo chuyển tiền. Đang chờ Bên A xác nhận.';
     } else if (snapshot.value.partyB != null) {
@@ -206,7 +206,7 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
   });
 
   Future<void> markTransferred() => _run(() async {
-    final updated = session!.copyWith(state: AgreementState.paymentPending);
+    final updated = session!.copyWith(state: AgreementState.awaitingReceipt);
     version = await repository.update(capability!, updated, version!);
     session = updated;
     step = 4;

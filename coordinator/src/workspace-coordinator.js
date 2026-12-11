@@ -25,12 +25,18 @@ function next(phase, role, creator, action, payer = false, extra = {}) {
   if (action === 'sign' && phase === 'contentFrozen' && role === first) return first === 'partyA' ? 'partyASigned' : 'partyBSigned';
   if (action === 'sign' && role !== first && ((phase === 'partyASigned' && first === 'partyA') || (phase === 'partyBSigned' && first === 'partyB'))) return 'bothSigned';
   if (payer && phase === 'draft' && role === 'partyA' && ['requestChanges','decline'].includes(action)) return action === 'decline' ? 'declined' : 'changesRequested';
-  if (payer && phase === 'paymentPending' && role === 'partyA' && action === 'reportIssue') return phase;
-  if (action === 'reportTransfer' && role === 'partyB' && (phase === 'bothSigned' || (payer && phase === 'paymentPending' && extra.paymentIssue))) return 'paymentPending';
-  if (action === 'confirmReceived' && role === 'partyA' && phase === 'paymentPending') return 'paymentConfirmed';
+  if (payer && phase === 'awaitingReceipt' && role === 'partyA' && action === 'reportIssue') return phase;
+  if (action === 'reportTransfer' && role === 'partyB' && (phase === 'bothSigned' || (payer && phase === 'awaitingReceipt' && extra.paymentIssue))) return 'awaitingReceipt';
+  if (action === 'escalateUnconfirmed' && role === 'partyB' && phase === 'awaitingReceipt') return 'paymentDisputed';
+  if (action === 'confirmReceived' && role === 'partyA' && (phase === 'awaitingReceipt' || phase === 'paymentDisputed')) return 'paymentConfirmed';
   if (action === 'requestCancel' && ['contentFrozen', 'partyASigned', 'partyBSigned', 'bothSigned'].includes(phase)) return 'cancelRequested';
   if (action === 'acceptCancel' && phase === 'cancelRequested' && extra.cancelBy && extra.cancelBy !== role) return 'cancelled';
   if (action === 'rejectCancel' && phase === 'cancelRequested' && extra.cancelBy && extra.cancelBy !== role && extra.preCancelPhase) return extra.preCancelPhase;
+  if (action === 'abandon') {
+    const prePhase = phase === 'cancelRequested' ? (extra.preCancelPhase || 'contentFrozen') : phase;
+    if (prePhase === 'draft' && role === creator) return 'abandoned';
+    if (['contentFrozen', 'partyASigned', 'partyBSigned', 'bothSigned'].includes(prePhase)) return 'abandoned';
+  }
   throw new Error('Action not allowed for this role/state');
 }
 
@@ -87,7 +93,8 @@ export function createWorkspaceCoordinator({store, legacy, allowedOrigins = null
       const keys = {[row.creatorRole]:row.ownerKey, [row.creatorRole === 'partyA' ? 'partyB' : 'partyA']:row.participantKey};
       if (!route && request.method === 'GET') return reply(200,{data:{id,creatorRole:row.creatorRole,role,phase:row.phase,version:row.version,
         finalized:row.finalized,expiresAt:row.expiresAt,encryptedPayload:row.encryptedPayload,keys,
-        frozenDigest:row.frozenDigest,artifactReady:!!row.encryptedArtifact,workflowProfile:row.workflowProfile,signedArtifactReady:!!row.signedArtifact}});
+        frozenDigest:row.frozenDigest,artifactReady:!!row.encryptedArtifact,workflowProfile:row.workflowProfile,signedArtifactReady:!!row.signedArtifact,
+        transferReportedAt:row.transferReportedAt ?? null}});
       if (route === 'artifact' && request.method === 'GET') {
         const artifact=row.encryptedArtifact || row.signedArtifact;
         return artifact ? reply(200,{data:{encryptedArtifact:artifact}}) : reply(404,{error:'Artifact not published'});
@@ -113,7 +120,14 @@ export function createWorkspaceCoordinator({store, legacy, allowedOrigins = null
         if (body.encryptedArtifact) return reply(400,{error:'Artifact requires publish action'});
         if(row.workflowProfile===payerProfile && packet.action==='reportTransfer' && !row.signedArtifact)return reply(409,{error:'Save original signed artifact before reporting transfer'});
         if(packet.action==='reportIssue' && row.paymentIssue)return reply(409,{error:'Payment issue already recorded'});
-        if(packet.action==='reportTransfer' && row.phase==='paymentPending' && (row.transferResubmits||0)>=3)return reply(409,{error:'Transfer resubmit limit reached'});
+        if(packet.action==='reportTransfer' && row.phase==='awaitingReceipt' && (row.transferResubmits||0)>=3)return reply(409,{error:'Transfer resubmit limit reached'});
+        if(packet.action==='escalateUnconfirmed' && (!row.transferReportedAt || now()-row.transferReportedAt < 10*60*1000))return reply(409,{error:'Please wait 10 minutes after reporting transfer before opening a dispute'});
+        if(packet.action==='abandon') {
+          const prePhase = row.phase==='cancelRequested' ? (row.preCancelPhase || 'contentFrozen') : row.phase;
+          if(prePhase==='bothSigned' && role==='partyA' && (!row.bothSignedAt || now()-row.bothSignedAt < 10*60*1000)) {
+            return reply(409,{error:'Please wait 10 minutes after signing so Party B can transfer before abandoning'});
+          }
+        }
         if(packet.action==='requestCancel' && (row.cancelCount||0)>=4)return reply(409,{error:'Cancel request limit reached'});
         const prevPhase = row.phase;
         row.phase = next(row.phase,role,row.creatorRole,packet.action,row.workflowProfile===payerProfile,{
@@ -121,8 +135,10 @@ export function createWorkspaceCoordinator({store, legacy, allowedOrigins = null
           cancelBy: row.cancelBy,
           preCancelPhase: row.preCancelPhase,
         });
+        if(row.phase==='bothSigned' && !row.bothSignedAt)row.bothSignedAt=now();
+        if(packet.action==='reportTransfer' && !row.transferReportedAt)row.transferReportedAt=now();
         if(packet.action==='reportIssue')row.paymentIssue=true;
-        if(packet.action==='reportTransfer' && prevPhase==='paymentPending'){row.paymentIssue=false;row.transferResubmits=(row.transferResubmits||0)+1;}
+        if(packet.action==='reportTransfer' && prevPhase==='awaitingReceipt'){row.paymentIssue=false;row.transferResubmits=(row.transferResubmits||0)+1;}
         if(packet.action==='requestCancel'){row.preCancelPhase=prevPhase;row.cancelBy=role;row.cancelCount=(row.cancelCount||0)+1;}
         if(packet.action==='acceptCancel'||packet.action==='rejectCancel'){delete row.preCancelPhase;delete row.cancelBy;}
       }

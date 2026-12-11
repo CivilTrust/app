@@ -20,8 +20,9 @@ class WorkspaceSnapshot {
     this.role,
     this.finalized,
     this.keys,
-    this.signedArtifactReady,
-  );
+    this.signedArtifactReady, {
+    this.transferReportedAt,
+  });
   final SigningSession session;
   final int version;
   final DateTime expiresAt;
@@ -29,6 +30,7 @@ class WorkspaceSnapshot {
   final bool finalized;
   final Map<String, dynamic> keys;
   final bool signedArtifactReady;
+  final DateTime? transferReportedAt;
 }
 
 class WorkspaceRepository {
@@ -156,6 +158,12 @@ class WorkspaceRepository {
       data['finalized'] as bool,
       keys,
       data['signedArtifactReady'] == true,
+      transferReportedAt: data['transferReportedAt'] is num
+          ? DateTime.fromMillisecondsSinceEpoch(
+              (data['transferReportedAt'] as num).toInt(),
+              isUtc: true,
+            )
+          : null,
     );
   }
 
