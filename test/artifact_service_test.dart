@@ -32,6 +32,43 @@ void main() {
     expect(imported.session.partyB?.signedDigest, session.frozenDigest);
   });
 
+  test('B can seal an unconfirmed-transfer bundle before A confirms', () async {
+    final paid = await _signedPaidSession();
+    for (final state in [
+      AgreementState.awaitingReceipt,
+      AgreementState.paymentDisputed,
+    ]) {
+      final session = SigningSession(
+        draft: paid.draft,
+        state: state,
+        frozenDigest: paid.frozenDigest,
+        partyA: paid.partyA,
+        partyB: paid.partyB,
+        transfer: {
+          'reference': 'FT-TEST-001',
+          'reportedAt': '2026-12-11T10:00:00.000Z',
+        },
+      );
+      final bundle = await artifactService.build(session);
+      final imported = artifactService.importZip(bundle.zip);
+      expect(imported.documentHash, bundle.evidence.documentHash);
+      expect(imported.session.state, state);
+      expect(imported.session.payment, isNull);
+    }
+  });
+
+  test('bundle without payment or transfer report is still refused', () async {
+    final paid = await _signedPaidSession();
+    final session = SigningSession(
+      draft: paid.draft,
+      state: AgreementState.bothSigned,
+      frozenDigest: paid.frozenDigest,
+      partyA: paid.partyA,
+      partyB: paid.partyB,
+    );
+    expect(() => artifactService.build(session), throwsA(isA<StateError>()));
+  });
+
   test('adding SCT changes sidecar only and preserves PDF hash', () async {
     final bundle = await artifactService.build(await _signedPaidSession());
     final withSct = artifactService.attachNotary(bundle, {
