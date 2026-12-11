@@ -13,19 +13,19 @@ extension ScanDocumentText on ScanDocument {
       this == ScanDocument.cccd ? 'Quét chip CCCD' : 'Quét chip hộ chiếu';
 
   String get optionSubtitle => this == ScanDocument.cccd
-      ? 'Chụp 3 dòng MRZ ở mặt sau thẻ rồi chạm thẻ vào lưng máy (Android).'
-      : 'Chụp 2 dòng MRZ dưới trang ảnh rồi áp bìa hộ chiếu vào lưng máy (Android).';
+      ? 'Quét 3 dòng mã ở mặt sau thẻ rồi chạm thẻ vào lưng máy (Android).'
+      : 'Quét 2 dòng mã dưới trang ảnh rồi áp bìa hộ chiếu vào lưng máy (Android).';
 
   List<String> get steps => this == ScanDocument.cccd
       ? const [
-          'Lật mặt sau thẻ. Chụp rõ 3 dòng ký tự ở cuối thẻ (dòng MRZ).',
-          'Đặt thẻ lên bàn, áp giữa lưng điện thoại lên thẻ và giữ yên 3–5 giây.',
-          'Ảnh chụp được xóa ngay sau khi đọc; chỉ giữ khóa mở chip trong máy.',
+          'Lật mặt sau thẻ. Đưa 3 dòng ký tự ở cuối thẻ vào khung quét.',
+          'Đặt thẻ lên bàn, áp giữa lưng điện thoại lên thẻ và giữ yên 3–5 giây để quét NFC.',
+          'Không lưu ảnh giấy tờ; chỉ giữ khóa mở chip tạm thời trong máy.',
         ]
       : const [
-          'Mở trang có ảnh. Chụp rõ 2 dòng ký tự dài ở cuối trang (dòng MRZ).',
-          'Gập hộ chiếu, áp lưng điện thoại lên bìa có biểu tượng chip và giữ yên 3–5 giây.',
-          'Ảnh chụp được xóa ngay sau khi đọc; chỉ giữ khóa mở chip trong máy.',
+          'Mở trang có ảnh. Đưa 2 dòng ký tự dài ở cuối trang vào khung quét.',
+          'Gập hộ chiếu, áp lưng điện thoại lên bìa có biểu tượng chip và giữ yên 3–5 giây để quét NFC.',
+          'Không lưu ảnh giấy tờ; chỉ giữ khóa mở chip tạm thời trong máy.',
         ];
 
   String get manualNumberLabel =>
@@ -59,8 +59,8 @@ class DocumentGuide extends StatelessWidget {
           Center(
             child: Semantics(
               label: document == ScanDocument.cccd
-                  ? 'Hình minh họa mặt sau CCCD, 3 dòng MRZ ở cuối thẻ'
-                  : 'Hình minh họa trang ảnh hộ chiếu, 2 dòng MRZ ở cuối trang',
+                  ? 'Hình minh họa mặt sau CCCD, 3 dòng mã ở cuối thẻ'
+                  : 'Hình minh họa trang ảnh hộ chiếu, 2 dòng mã ở cuối trang',
               child: SizedBox(
                 width: 220,
                 height: document == ScanDocument.cccd ? 139 : 156,

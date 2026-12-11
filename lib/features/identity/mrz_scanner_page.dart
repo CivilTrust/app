@@ -10,6 +10,7 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 import '../../ui/app_theme.dart';
 import 'document_reader_parser.dart';
 import 'mrz_camera_frame.dart';
+import 'mrz_scan_file_stub.dart' if (dart.library.io) 'mrz_scan_file_io.dart';
 import 'mrz_scan_gate.dart';
 
 /// How the MRZ scanner page finished.
@@ -29,14 +30,15 @@ class MrzScanOutcome {
   final DocumentAutofillResult? result;
 }
 
-enum _ScanStage { searching, holding, manual, confirmed }
+enum _ScanStage { searching, holding, confirmed }
 
-/// Full-screen, in-app MRZ scanner.
+/// Full-screen, in-app ID scanner.
 ///
 /// The preview is streamed into on-device ML Kit OCR; frames are never written
 /// to disk. A capture is triggered automatically once two consecutive frames
-/// produce the same MRZ whose ICAO 9303 check digits validate. A manual shutter
-/// remains available as a fallback, and no image ever leaves the device.
+/// produce the same document code whose ICAO 9303 check digits validate (or via
+/// automatic full-resolution still fallback), then immediately hands off to NFC
+/// chip scanning.
 class MrzScannerPage extends StatefulWidget {
   const MrzScannerPage({super.key});
 
@@ -57,26 +59,31 @@ class _MrzScannerPageState extends State<MrzScannerPage>
   CameraController? _controller;
   TextRecognizer? _recognizer;
   Timer? _noticeTimer;
-  Timer? _manualTimer;
+  Timer? _autoStillTimer;
   Timer? _focusTimer;
 
   bool _initializing = true;
   bool _processing = false;
   bool _finished = false;
   bool _torchOn = false;
-  bool _manualPending = false;
+  bool _capturingStill = false;
+  int _stillAttempts = 0;
   int _consecutiveOcrErrors = 0;
 
   DateTime _lastProcessedAt = DateTime.fromMillisecondsSinceEpoch(0);
   _ScanStage _stage = _ScanStage.searching;
   String? _error;
   String? _notice;
+  String? _lastOcrText;
   Offset? _focusTap;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(
+      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
+    );
     unawaited(_bootstrapCamera());
   }
 
@@ -84,8 +91,15 @@ class _MrzScannerPageState extends State<MrzScannerPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _noticeTimer?.cancel();
-    _manualTimer?.cancel();
+    _autoStillTimer?.cancel();
     _focusTimer?.cancel();
+    unawaited(
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]),
+    );
     _scanAnimation.dispose();
     final controller = _controller;
     final recognizer = _recognizer;
@@ -149,7 +163,7 @@ class _MrzScannerPageState extends State<MrzScannerPage>
       );
       final controller = CameraController(
         description,
-        ResolutionPreset.high,
+        ResolutionPreset.veryHigh,
         enableAudio: false,
         imageFormatGroup: defaultTargetPlatform == TargetPlatform.android
             ? ImageFormatGroup.nv21
@@ -270,13 +284,13 @@ class _MrzScannerPageState extends State<MrzScannerPage>
       final recognized = await recognizer.processImage(input);
       _consecutiveOcrErrors = 0;
       if (!mounted || _finished) return;
-      _handleOcrText(recognized.text);
+      _handleRecognizedText(recognized);
     } catch (_) {
       _consecutiveOcrErrors += 1;
       if (_consecutiveOcrErrors >= 6 && mounted && !_finished) {
         _consecutiveOcrErrors = 0;
         _showNotice(
-          'Không đọc được khung hình. Hãy thử lại hoặc nhập MRZ thủ công.',
+          'Không đọc được khung hình. Hãy thử lại hoặc nhập thông tin thủ công.',
         );
       }
     } finally {
@@ -284,19 +298,35 @@ class _MrzScannerPageState extends State<MrzScannerPage>
     }
   }
 
-  void _handleOcrText(String text) {
-    final DocumentAutofillResult result;
-    try {
-      result = DocumentReaderParser.extractMrzFromOcrText(text);
-    } on FormatException {
+  void _handleRecognizedText(RecognizedText recognized, {bool force = false}) {
+    final merged = _reconstructLinesFromBlocks(recognized);
+    _lastOcrText = merged.trim().isNotEmpty ? merged : recognized.text;
+    DocumentAutofillResult? result;
+    for (final candidate in [merged, recognized.text]) {
+      if (candidate.trim().isEmpty) continue;
+      try {
+        result = DocumentReaderParser.extractMrzFromOcrText(candidate);
+        break;
+      } on FormatException {
+        // Try the next representation.
+      }
+    }
+
+    if (result == null) {
       _gate.markUnreadable();
-      if (!_manualPending) {
+      if (force) {
+        _showNotice(
+          'Chưa đọc được mã giấy tờ. Hãy giữ máy chắc, đủ sáng và đưa vào khung.',
+        );
+      } else {
         _setStage(_ScanStage.searching);
       }
       return;
     }
 
-    if (_manualPending) {
+    // A full-resolution still has already passed the same check-digit parser,
+    // so it can be accepted without waiting for a second live frame.
+    if (force) {
       _accept(result);
       return;
     }
@@ -311,13 +341,54 @@ class _MrzScannerPageState extends State<MrzScannerPage>
     }
   }
 
+  /// Groups ML Kit [TextLine]s that sit on the same horizontal row so a single
+  /// MRZ line split across multiple blocks is stitched back together.
+  String _reconstructLinesFromBlocks(RecognizedText recognized) {
+    final allLines = <TextLine>[
+      for (final block in recognized.blocks) ...block.lines,
+    ];
+    if (allLines.isEmpty) return recognized.text;
+
+    allLines.sort(
+      (a, b) => a.boundingBox.center.dy.compareTo(b.boundingBox.center.dy),
+    );
+
+    final rows = <List<TextLine>>[];
+    for (final line in allLines) {
+      final cy = line.boundingBox.center.dy;
+      final h = math.max(line.boundingBox.height, 8.0);
+      List<TextLine>? targetRow;
+      for (final row in rows) {
+        final ref = row.first;
+        final refCy = ref.boundingBox.center.dy;
+        final refH = math.max(ref.boundingBox.height, 8.0);
+        final tolerance = math.max(h, refH) * 0.6;
+        if ((cy - refCy).abs() <= tolerance) {
+          targetRow = row;
+          break;
+        }
+      }
+      if (targetRow != null) {
+        targetRow.add(line);
+      } else {
+        rows.add([line]);
+      }
+    }
+
+    final buffer = StringBuffer();
+    for (final row in rows) {
+      row.sort((a, b) => a.boundingBox.left.compareTo(b.boundingBox.left));
+      buffer.writeln(row.map((l) => l.text).join());
+    }
+    return buffer.toString();
+  }
+
   void _accept(DocumentAutofillResult result) {
     if (_finished) return;
     _finished = true;
-    _manualTimer?.cancel();
+    _autoStillTimer?.cancel();
     setState(() {
       _stage = _ScanStage.confirmed;
-      _manualPending = false;
       _notice = null;
     });
     unawaited(HapticFeedback.mediumImpact());
@@ -325,32 +396,75 @@ class _MrzScannerPageState extends State<MrzScannerPage>
     if (controller != null) {
       unawaited(_stopStream(controller));
     }
-    Future<void>.delayed(const Duration(milliseconds: 650), () {
+    Future<void>.delayed(const Duration(milliseconds: 900), () {
       if (!mounted) return;
       Navigator.of(context).pop(MrzScanOutcome.captured(result));
     });
   }
 
-  void _requestManualCapture() {
-    if (_manualPending || _finished) return;
+  /// Full-resolution still fallback. Live frames are fast but can miss small
+  /// MRZ glyphs; a still gives ML Kit the best chance and handles autofocus and
+  /// EXIF orientation correctly.
+  void _scheduleStillFallback() {
+    if (_finished || _capturingStill || _stillAttempts >= 3) return;
+    _autoStillTimer?.cancel();
+    _autoStillTimer = Timer(const Duration(milliseconds: 2200), () {
+      if (!mounted ||
+          _finished ||
+          _capturingStill ||
+          _stage == _ScanStage.holding ||
+          _stage == _ScanStage.confirmed) {
+        return;
+      }
+      unawaited(_captureStillAndRecognize());
+    });
+  }
+
+  Future<void> _captureStillAndRecognize() async {
     final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
+    final recognizer = _recognizer;
+    if (controller == null ||
+        recognizer == null ||
+        _capturingStill ||
+        _finished) {
+      return;
+    }
+    _capturingStill = true;
+    _autoStillTimer?.cancel();
     setState(() {
-      _manualPending = true;
-      _stage = _ScanStage.manual;
-      _notice = null;
+      _notice = 'Đang lấy nét để đọc giấy tờ…';
     });
-    _manualTimer?.cancel();
-    _manualTimer = Timer(const Duration(milliseconds: 2500), () {
-      if (!mounted || !_manualPending || _finished) return;
-      setState(() {
-        _manualPending = false;
-        _stage = _ScanStage.searching;
-      });
-      _showNotice(
-        'Chưa đọc được MRZ trong khung hình. Hãy giữ máy chắc và thử lại.',
-      );
-    });
+
+    try {
+      if (controller.value.isStreamingImages) {
+        await controller.stopImageStream();
+      }
+      try {
+        await controller.setFocusPoint(const Offset(0.5, 0.7));
+      } catch (_) {}
+      // Give continuous autofocus a moment before reading the still.
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      final shot = await controller.takePicture();
+      try {
+        final input = InputImage.fromFilePath(shot.path);
+        final recognized = await recognizer.processImage(input);
+        if (!mounted || _finished) return;
+        _handleRecognizedText(recognized, force: true);
+      } finally {
+        await deleteScanFile(shot.path);
+      }
+    } catch (_) {
+      if (mounted && !_finished) {
+        _showNotice('Không đọc được giấy tờ. Hãy giữ máy chắc và thử lại.');
+      }
+    } finally {
+      _capturingStill = false;
+      if (mounted && !_finished) {
+        await _startStream(controller);
+        _stillAttempts += 1;
+        _scheduleStillFallback();
+      }
+    }
   }
 
   void _requestManualEntry() {
@@ -621,6 +735,18 @@ class _MrzScannerPageState extends State<MrzScannerPage>
                 fontSize: 13,
               ),
             ),
+            if (kDebugMode &&
+                _lastOcrText != null &&
+                _lastOcrText!.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                'OCR: ${_lastOcrText!.replaceAll(RegExp(r"\s+"), " ").trim()}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white38, fontSize: 10),
+              ),
+            ],
             const SizedBox(height: 20),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -630,11 +756,6 @@ class _MrzScannerPageState extends State<MrzScannerPage>
                   icon: Icons.keyboard_outlined,
                   label: 'Nhập tay',
                   onTap: _requestManualEntry,
-                ),
-                _ShutterButton(
-                  busy: _manualPending,
-                  enabled: !_finished,
-                  onTap: _requestManualCapture,
                 ),
                 _BottomAction(
                   icon: _torchOn ? Icons.flash_on : Icons.flash_off,
@@ -653,22 +774,17 @@ class _MrzScannerPageState extends State<MrzScannerPage>
   _StatusPresentation _statusPresentation() {
     return switch (_stage) {
       _ScanStage.searching => const _StatusPresentation(
-        label: 'Đang tìm MRZ',
+        label: 'Đang quét giấy tờ',
         icon: Icons.qr_code_scanner,
         color: Colors.white,
       ),
       _ScanStage.holding => const _StatusPresentation(
-        label: 'Đã thấy MRZ — giữ yên',
+        label: 'Đã nhận diện — giữ yên',
         icon: Icons.verified_outlined,
         color: AppDarkColors.accent,
       ),
-      _ScanStage.manual => const _StatusPresentation(
-        label: 'Đang chụp…',
-        icon: Icons.camera_alt_outlined,
-        color: AppDarkColors.accent,
-      ),
       _ScanStage.confirmed => const _StatusPresentation(
-        label: 'Đã xác thực MRZ',
+        label: 'Đã nhận diện giấy tờ',
         icon: Icons.check_circle_outline,
         color: Color(0xff4ade80),
       ),
@@ -676,12 +792,12 @@ class _MrzScannerPageState extends State<MrzScannerPage>
   }
 
   String get _stageHint => switch (_stage) {
-    _ScanStage.searching => 'Đưa vùng MRZ (dòng ký tự ở mặt sau CCCD hoặc trang dữ liệu hộ chiếu) vào khung. Ứng dụng tự nhận khi đọc đúng.',
+    _ScanStage.searching =>
+      'Đưa mặt sau CCCD hoặc trang ảnh Hộ chiếu vào khung. Ứng dụng sẽ tự động lưu khi nhận diện xong.',
     _ScanStage.holding =>
-      'Đã đọc được MRZ hợp lệ. Giữ yên máy thêm một nhịp để tự xác thực…',
-    _ScanStage.manual => 'Đang xử lý khung hình hiện tại. Giữ yên máy…',
+      'Đang xác nhận thông tin giấy tờ. Giữ yên máy thêm một nhịp…',
     _ScanStage.confirmed =>
-      'Đã xác thực MRZ. Đang chuyển sang bước quét chip NFC…',
+      'Đã lưu thông tin mở khóa chip. Hãy chạm thẻ CCCD / Hộ chiếu vào lưng điện thoại để quét NFC…',
   };
 
   Widget _buildErrorPanelIfNeeded() {
@@ -726,7 +842,7 @@ class _MrzScannerPageState extends State<MrzScannerPage>
               TextButton(
                 onPressed: _requestManualEntry,
                 child: const Text(
-                  'Nhập khóa MRZ thủ công',
+                  'Nhập thông tin thủ công',
                   style: TextStyle(color: AppDarkColors.accent),
                 ),
               ),
@@ -839,58 +955,6 @@ class _BottomAction extends StatelessWidget {
   );
 }
 
-class _ShutterButton extends StatelessWidget {
-  const _ShutterButton({
-    required this.onTap,
-    required this.enabled,
-    required this.busy,
-  });
-
-  final VoidCallback onTap;
-  final bool enabled;
-  final bool busy;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: 'Chụp MRZ ngay',
-    child: GestureDetector(
-      onTap: enabled ? onTap : null,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        width: 74,
-        height: 74,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white.withValues(alpha: 0.12),
-          border: Border.all(color: Colors.white, width: 4),
-        ),
-        child: Center(
-          child: busy
-              ? const SizedBox(
-                  width: 32,
-                  height: 32,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 3,
-                    color: Colors.white,
-                  ),
-                )
-              : Container(
-                  width: 54,
-                  height: 54,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withValues(
-                      alpha: enabled ? 0.92 : 0.35,
-                    ),
-                  ),
-                ),
-        ),
-      ),
-    ),
-  );
-}
-
 class _MrzOverlayPainter extends CustomPainter {
   _MrzOverlayPainter({
     required this.frame,
@@ -906,7 +970,7 @@ class _MrzOverlayPainter extends CustomPainter {
 
   Color get _accent => switch (stage) {
     _ScanStage.confirmed => const Color(0xff4ade80),
-    _ScanStage.holding || _ScanStage.manual => AppDarkColors.accent,
+    _ScanStage.holding => AppDarkColors.accent,
     _ScanStage.searching => Colors.white,
   };
 

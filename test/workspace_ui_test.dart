@@ -24,7 +24,7 @@ void main() {
     await tester.pumpAndSettle();
     await chooseTemplate(tester, 'Đặt cọc');
     expect(
-      find.text('Quét MRZ → chip CCCD - Hộ chiếu (Bên B)'),
+      find.text('Quét CCCD / Hộ chiếu → chip NFC (Bên B)'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);

@@ -47,7 +47,7 @@ class AndroidNfcIdentityReader implements IdentityReader {
     final key = mrzBacKey?.trim() ?? '';
     if (key.isEmpty) {
       throw const IdentityReaderException(
-        'Cần quét/nhập MRZ (hộ chiếu hoặc mặt sau CCCD) để làm khóa mở chip NFC.',
+        'Cần quét mặt sau CCCD hoặc trang ảnh Hộ chiếu để làm khóa mở chip NFC.',
         code: IdentityErrorCode.misconfigured,
       );
     }

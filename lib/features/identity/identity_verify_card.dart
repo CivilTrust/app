@@ -28,9 +28,9 @@ class IdentityVerifyCard extends StatefulWidget {
     this.busy = false,
     this.enabled = true,
     this.isMock = false,
-    this.actionLabel = 'Quét MRZ → chip NFC',
-    this.subtitle = 'Quét trực tiếp vùng MRZ để mở khóa chip, rồi chạm chip CCCD / Hộ chiếu. Dữ liệu điền hợp đồng lấy từ chip, không lấy từ MRZ.',
-    this.consentLabel = 'Tôi đồng ý đọc vùng MRZ và quét chip CCCD / Hộ chiếu để lập và ký hợp đồng.',
+    this.actionLabel = 'Quét CCCD / Hộ chiếu → chip NFC',
+    this.subtitle = 'Quét giấy tờ để mở khóa chip, rồi chạm chip CCCD / Hộ chiếu. Dữ liệu lấy từ chip.',
+    this.consentLabel = 'Tôi đồng ý quét giấy tờ và đọc chip CCCD / Hộ chiếu để lập và ký hợp đồng.',
     super.key,
   });
 
@@ -61,6 +61,7 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
   late final MrzOcrService _ocr = widget.ocrService ?? MrzOcrService();
   bool _ocrBusy = false;
   bool _showManualFallback = false;
+  bool _hasSavedIdScan = false;
   ScanDocument _document = ScanDocument.cccd;
   bool _showGuide = false;
   String? _mrzError;
@@ -95,13 +96,25 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
               bacKey == null ||
               bacKey.isEmpty) {
             setState(() {
-              _mrzError = 'MRZ chưa hợp lệ. Hãy quét lại rõ nét hoặc dùng nhập thủ công bên dưới.';
+              _mrzError =
+                  'Thông tin giấy tờ chưa hợp lệ. Hãy quét lại rõ nét hoặc dùng nhập thủ công bên dưới.';
             });
             return;
           }
-          // MRZ is only the BAC unlock key. Immediately require the chip
-          // scan; the contract is autofilled from authenticated chip data.
+          // The scanned document code is only the BAC unlock key. Save it
+          // automatically and immediately prompt/start the NFC chip scan.
           widget.identityService?.setBacKey(bacKey);
+          setState(() {
+            _hasSavedIdScan = true;
+            _docController.text = result.documentNumber;
+            if (result.dateOfBirth != null) {
+              _dobController.text = result.dateOfBirth!;
+            }
+            if (result.expiryDate != null) {
+              _expiryController.text = result.expiryDate!;
+            }
+            _mrzError = null;
+          });
           widget.onVerify();
         case MrzScanExit.manualEntry:
           setState(() => _showManualFallback = true);
@@ -118,7 +131,8 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
       if (!mounted) return;
       setState(() {
         _ocrBusy = false;
-        _mrzError = 'Không mở được bộ quét MRZ. Hãy thử lại hoặc dùng nhập thủ công bên dưới.';
+        _mrzError =
+            'Không mở được máy quét giấy tờ. Hãy thử lại hoặc dùng nhập thủ công bên dưới.';
       });
     }
   }
@@ -128,12 +142,12 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
     final result = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Dán chuỗi MRZ'),
+        title: const Text('Dán thông tin giấy tờ'),
         content: TextField(
           controller: mrzController,
           maxLines: 4,
           decoration: const InputDecoration(
-            hintText: 'Dán 3 dòng MRZ mặt sau CCCD hoặc 2 dòng Hộ chiếu',
+            hintText: 'Dán 3 dòng mã mặt sau CCCD hoặc 2 dòng Hộ chiếu',
           ),
         ),
         actions: [
@@ -292,8 +306,8 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                     _showGuide
                         ? 'Ẩn hướng dẫn'
                         : _document == ScanDocument.cccd
-                        ? 'Dòng MRZ và chip CCCD ở đâu?'
-                        : 'Dòng MRZ và chip hộ chiếu ở đâu?',
+                        ? 'Vùng quét và chip CCCD ở đâu?'
+                        : 'Vùng quét và chip hộ chiếu ở đâu?',
                   ),
                 ),
               ),
@@ -322,8 +336,14 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
               if (widget.busy && !widget.isMock) ...[
                 const SizedBox(height: AppSpacing.xs),
                 const StatusMessage(
-                  'Đã có khóa mở chip. Hãy đặt CCCD / Hộ chiếu vào mặt sau điện thoại và giữ yên để đọc dữ liệu chip.',
+                  'Đã lưu thông tin giấy tờ. Hãy chạm thẻ CCCD / Hộ chiếu vào mặt sau điện thoại và giữ yên để quét NFC.',
                   tone: AppTone.info,
+                ),
+              ] else if (_hasSavedIdScan && !widget.isMock) ...[
+                const SizedBox(height: AppSpacing.xs),
+                const StatusMessage(
+                  'Đã nhận diện và lưu thông tin giấy tờ. Hãy chạm thẻ CCCD / Hộ chiếu vào lưng điện thoại để quét NFC.',
+                  tone: AppTone.success,
                 ),
               ],
               if (_mrzError != null) ...[
@@ -334,19 +354,36 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: canAct ? _scanMrzAndVerify : null,
+                  onPressed: canAct
+                      ? (_hasSavedIdScan && !widget.isMock
+                            ? widget.onVerify
+                            : _scanMrzAndVerify)
+                      : null,
                   icon: Icon(
-                    widget.isMock ? Icons.nfc : Icons.camera_alt_outlined,
+                    widget.isMock || _hasSavedIdScan
+                        ? Icons.nfc
+                        : Icons.camera_alt_outlined,
                   ),
                   label: Text(
                     _ocrBusy
-                        ? 'Đang mở bộ quét MRZ...'
+                        ? 'Đang mở máy quét giấy tờ...'
                         : widget.busy
                         ? _document.tapHint
-                        : widget.actionLabel,
+                        : (_hasSavedIdScan && !widget.isMock
+                              ? 'Quét NFC ngay'
+                              : widget.actionLabel),
                   ),
                 ),
               ),
+              if (_hasSavedIdScan && !widget.isMock && !isBusy) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: canAct ? _scanMrzAndVerify : null,
+                    child: const Text('Quét lại giấy tờ'),
+                  ),
+                ),
+              ],
               if (!widget.isMock) ...[
                 Align(
                   alignment: Alignment.centerLeft,
@@ -359,7 +396,7 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                     child: Text(
                       _showManualFallback
                           ? 'Ẩn nhập thủ công'
-                          : 'Không quét được MRZ? Nhập khóa thủ công',
+                          : 'Không quét được giấy tờ? Nhập thông tin thủ công',
                       style: textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -379,7 +416,7 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                       TextButton.icon(
                         onPressed: isBusy ? null : _pasteMrzDialog,
                         icon: const Icon(Icons.paste, size: 16),
-                        label: const Text('Dán MRZ'),
+                        label: const Text('Dán mã giấy tờ'),
                       ),
                     ],
                   ),

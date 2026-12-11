@@ -841,7 +841,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
         onCancel: identityService.cancel,
         actionLabel: identityService.isMock
             ? 'Quét CCCD mô phỏng (${creatorRole.label})'
-            : 'Quét MRZ → chip CCCD - Hộ chiếu (${creatorRole.label})',
+            : 'Quét CCCD / Hộ chiếu → chip NFC (${creatorRole.label})',
       ),
       const SizedBox(height: AppSpacing.xs),
       Align(

@@ -434,7 +434,7 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
           enabled: payment != null,
           onVerify: identify,
           onCancel: identityService.cancel,
-          actionLabel: 'Quét MRZ → chip CCCD - Hộ chiếu Bên B',
+          actionLabel: 'Quét CCCD / Hộ chiếu → chip NFC Bên B',
         ),
       ],
     );

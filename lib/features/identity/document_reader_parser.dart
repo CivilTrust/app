@@ -365,44 +365,60 @@ class DocumentReaderParser {
     String rawText, {
     DateTime? now,
   }) {
-    final cleanedLines = rawText
+    final lines = rawText
         .toUpperCase()
         .replaceAll('«', '<')
         .replaceAll('‹', '<')
+        .replaceAll('>', '<')
+        .replaceAll('(', '<')
+        .replaceAll('[', '<')
+        .replaceAll('{', '<')
+        .replaceAll('〈', '<')
+        .replaceAll('＜', '<')
         .split(RegExp(r'\r?\n'))
         .map((l) => l.replaceAll(RegExp(r'[^A-Z0-9<]'), ''))
-        .where((l) => l.length >= 28)
+        .where((l) => l.isNotEmpty)
         .toList();
 
     DocumentAutofillResult? fallback;
 
     // Try TD3 Passport (2 lines of 44 chars, line 1 starts with P)
-    for (var i = 0; i + 1 < cleanedLines.length; i++) {
-      final l1 = cleanedLines[i];
-      final l2 = cleanedLines[i + 1];
-      if (l1.startsWith('P') && l1.length >= 42 && l2.length >= 42) {
+    for (var i = 0; i + 1 < lines.length; i++) {
+      final l1 = lines[i];
+      final l2 = lines[i + 1];
+      if (l1.startsWith('P') && l1.length >= 40 && l2.length >= 38) {
         final c1 = l1.length >= 44 ? l1.substring(0, 44) : l1.padRight(44, '<');
-        final c2 = l2.length >= 44 ? l2.substring(0, 44) : l2.padRight(44, '<');
-        try {
-          final parsed = parseMrz('$c1\n$c2', now: now);
-          if (parsed.checkDigitsValid == true) return parsed;
-          fallback ??= parsed;
-        } catch (_) {}
+        final rawC2 = l2.length >= 44 ? l2.substring(0, 44) : l2.padRight(44, '<');
+        for (final c2 in [rawC2, _normalizeTd3Line2(rawC2)]) {
+          try {
+            final parsed = parseMrz('$c1\n$c2', now: now);
+            if (parsed.checkDigitsValid == true) return parsed;
+            fallback ??= parsed;
+          } catch (_) {}
+        }
       }
     }
 
-    // Try TD1 CCCD (3 lines of 30 chars, line 1 starts with I/A/C)
-    for (var i = 0; i + 2 < cleanedLines.length; i++) {
-      final l1 = cleanedLines[i];
-      final l2 = cleanedLines[i + 1];
-      final l3 = cleanedLines[i + 2];
-      if (RegExp(r'^[IAC]').hasMatch(l1) &&
-          l1.length >= 28 &&
-          l2.length >= 28 &&
-          l3.length >= 28) {
-        final c1 = l1.length >= 30 ? l1.substring(0, 30) : l1.padRight(30, '<');
-        final c2 = l2.length >= 30 ? l2.substring(0, 30) : l2.padRight(30, '<');
-        final c3 = l3.length >= 30 ? l3.substring(0, 30) : l3.padRight(30, '<');
+    // Try TD1 CCCD (3 lines of 30 chars, line 1 starts with I/A/C).
+    // Line 3 only holds the name (no check digits), so accept it even when
+    // OCR drops trailing '<' padding or misses Line 3 entirely.
+    for (var i = 0; i + 1 < lines.length; i++) {
+      final rawL1 = lines[i];
+      final rawL2 = lines[i + 1];
+      if (rawL1.length < 26 || rawL2.length < 20) continue;
+
+      final l1Candidates = _td1Line1Candidates(rawL1);
+      if (l1Candidates.isEmpty) continue;
+
+      final c2 = _normalizeTd1Line2(rawL2);
+      final rawL3 = (i + 2 < lines.length && lines[i + 2].length >= 3)
+          ? lines[i + 2]
+          : '<<<';
+      final c3 = rawL3.length >= 30
+          ? rawL3.substring(0, 30)
+          : rawL3.padRight(30, '<');
+
+      for (final c1 in l1Candidates) {
         try {
           final parsed = parseMrz('$c1\n$c2\n$c3', now: now);
           if (parsed.checkDigitsValid == true) return parsed;
@@ -413,12 +429,104 @@ class DocumentReaderParser {
 
     if (fallback != null) {
       throw const FormatException(
-        'Ảnh MRZ chưa rõ (sai ký tự kiểm tra). Vui lòng chụp lại rõ nét vùng MRZ.',
+        'Ảnh giấy tờ chưa rõ (sai ký tự kiểm tra). Vui lòng đưa mã vào khung rõ nét hơn.',
       );
     }
     throw const FormatException(
-      'Không tìm thấy vùng MRZ trên ảnh. Vui lòng chụp rõ mặt sau CCCD hoặc trang Hộ chiếu.',
+      'Không tìm thấy vùng mã giấy tờ trên ảnh. Vui lòng đưa rõ mặt sau CCCD hoặc trang Hộ chiếu.',
     );
+  }
+
+  static String _toMrzDigits(String input) {
+    const map = {
+      'O': '0',
+      'Q': '0',
+      'D': '0',
+      'I': '1',
+      'L': '1',
+      'Z': '2',
+      'S': '5',
+      'G': '6',
+      'B': '8',
+    };
+    final out = StringBuffer();
+    for (var i = 0; i < input.length; i++) {
+      final ch = input[i];
+      out.write(map[ch] ?? ch);
+    }
+    return out.toString();
+  }
+
+  static String _replaceRange(String s, int start, int end, String replacement) =>
+      '${s.substring(0, start)}$replacement${s.substring(end)}';
+
+  static String _normalizeTd3Line2(String line2) {
+    var out = line2;
+    out = _replaceRange(out, 9, 10, _toMrzDigits(out.substring(9, 10)));
+    out = _replaceRange(out, 13, 20, _toMrzDigits(out.substring(13, 20)));
+    out = _replaceRange(out, 21, 28, _toMrzDigits(out.substring(21, 28)));
+    out = _replaceRange(out, 43, 44, _toMrzDigits(out.substring(43, 44)));
+    return out;
+  }
+
+  static List<String> _td1Line1Candidates(String rawL1) {
+    var base = rawL1;
+    if (RegExp(r'^[1L][DAC<]').hasMatch(base)) {
+      base = 'I${base.substring(1)}';
+    }
+    if (!RegExp(r'^[IAC]').hasMatch(base)) return const [];
+
+    final padded = base.length >= 30
+        ? base.substring(0, 30)
+        : base.padRight(30, '<');
+    final cdFixed = _replaceRange(
+      padded,
+      14,
+      15,
+      _toMrzDigits(padded.substring(14, 15)),
+    );
+    final candidates = <String>[padded];
+    if (cdFixed != padded) candidates.add(cdFixed);
+
+    if (cdFixed.startsWith('IDVNM') || cdFixed.startsWith('I<VNM')) {
+      var vnmFixed = _replaceRange(
+        cdFixed,
+        5,
+        15,
+        _toMrzDigits(cdFixed.substring(5, 15)),
+      );
+      vnmFixed = _replaceRange(
+        vnmFixed,
+        15,
+        27,
+        _toMrzDigits(vnmFixed.substring(15, 27)),
+      );
+      if (vnmFixed != cdFixed) candidates.add(vnmFixed);
+    }
+    return candidates;
+  }
+
+  static String _normalizeTd1Line2(String rawL2) {
+    String padded;
+    if (rawL2.length >= 30) {
+      padded = rawL2.substring(0, 30);
+    } else if (rawL2.length >= 20) {
+      // OCR frequently collapses trailing '<'s before the final composite digit.
+      final last = _toMrzDigits(rawL2[rawL2.length - 1]);
+      if (RegExp(r'^\d$').hasMatch(last)) {
+        final prefix = rawL2.substring(0, rawL2.length - 1);
+        padded = '${prefix.padRight(29, '<')}$last';
+      } else {
+        padded = rawL2.padRight(30, '<');
+      }
+    } else {
+      padded = rawL2.padRight(30, '<');
+    }
+
+    var out = _replaceRange(padded, 0, 7, _toMrzDigits(padded.substring(0, 7)));
+    out = _replaceRange(out, 8, 15, _toMrzDigits(out.substring(8, 15)));
+    out = _replaceRange(out, 29, 30, _toMrzDigits(out.substring(29, 30)));
+    return out;
   }
 
   /// Parses a JSON chip-read payload containing `dg1` (base64 EF.DG1) and/or

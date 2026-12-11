@@ -1558,7 +1558,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
               onConsentChanged: (v) => setState(() => consent = v),
               busy: busy,
               onVerify: readRecipient,
-              actionLabel: 'Quét MRZ → chip CCCD - Hộ chiếu Bên A',
+              actionLabel: 'Quét CCCD / Hộ chiếu → chip NFC Bên A',
             ),
             if (recipientPreview != null)
               Padding(

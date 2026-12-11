@@ -34,6 +34,17 @@ class MrzCameraFrame {
         );
 
       case ImageFormatGroup.nv21:
+        if (image.planes.length >= 3) {
+          return InputImage.fromBytes(
+            bytes: _yuv420ToNv21(image),
+            metadata: InputImageMetadata(
+              size: size,
+              rotation: rotation,
+              format: InputImageFormat.nv21,
+              bytesPerRow: image.width,
+            ),
+          );
+        }
         final plane = image.planes.first;
         return InputImage.fromBytes(
           bytes: Uint8List.fromList(plane.bytes),

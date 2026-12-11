@@ -220,4 +220,25 @@ L898902C36UTO7408122F1204159ZE184226B<<<<<10
     );
     expect(builtCccd, '099012345990010113101012');
   });
+
+  test(
+    'extractMrzFromOcrText recovers TD1 CCCD from noisy OCR with truncated line 3 and O/0 B/8 confusions',
+    () {
+      const noisyTd1 = '''
+CAN CUOC CONG DAN
+1<VNM099O123459OO1O99O12345«««
+9OO1O11M31O1O12VNM<<<O
+NGUYEN<<VAN<AN
+''';
+      final parsed = DocumentReaderParser.extractMrzFromOcrText(
+        noisyTd1,
+        now: DateTime(2026, 12, 9),
+      );
+      expect(parsed.sourceKind, DocumentAutofillSource.mrzCccd);
+      expect(parsed.documentNumber, '001099012345');
+      expect(parsed.fullName, 'NGUYEN VAN AN');
+      expect(parsed.mrzBacKey, '099012345990010113101012');
+      expect(parsed.checkDigitsValid, isTrue);
+    },
+  );
 }

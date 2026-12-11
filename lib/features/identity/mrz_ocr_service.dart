@@ -20,7 +20,7 @@ class MrzOcrService {
   /// with a null/invalid result as a failed scan.
   Future<MrzScanOutcome> scanMrz(BuildContext context) async {
     if (!isSupported) {
-      throw StateError('Quét MRZ chỉ hỗ trợ trên thiết bị Android / iOS.');
+      throw StateError('Quét giấy tờ chỉ hỗ trợ trên thiết bị Android / iOS.');
     }
     final outcome = await Navigator.of(context).push<MrzScanOutcome>(
       MaterialPageRoute(

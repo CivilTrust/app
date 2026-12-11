@@ -53,12 +53,16 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('Quét MRZ → chip NFC'));
+    await tester.tap(find.text('Quét CCCD / Hộ chiếu → chip NFC'));
     await tester.pump();
 
     expect(verified, 1);
     expect(find.textContaining('Dùng thông tin MRZ'), findsNothing);
     expect(find.textContaining('Đã đọc MRZ:'), findsNothing);
+    expect(
+      find.textContaining('Đã nhận diện và lưu thông tin giấy tờ'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('manual entry exits into the BAC fallback fields', (
@@ -68,7 +72,7 @@ void main() {
       _card(outcome: const MrzScanOutcome.manualEntry(), onVerify: () {}),
     );
 
-    await tester.tap(find.text('Quét MRZ → chip NFC'));
+    await tester.tap(find.text('Quét CCCD / Hộ chiếu → chip NFC'));
     await tester.pump();
 
     expect(find.text('Dự phòng: Khóa mở chip (BAC)'), findsOneWidget);

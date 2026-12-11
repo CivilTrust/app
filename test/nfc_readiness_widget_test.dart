@@ -51,9 +51,11 @@ void main() {
     await chooseTemplate(tester, 'Đặt cọc');
     expect(find.text('Quét CCCD mock của Bên A'), findsNothing);
     await tester.ensureVisible(
-      find.text('Không quét được MRZ? Nhập khóa thủ công'),
+      find.text('Không quét được giấy tờ? Nhập thông tin thủ công'),
     );
-    await tester.tap(find.text('Không quét được MRZ? Nhập khóa thủ công'));
+    await tester.tap(
+      find.text('Không quét được giấy tờ? Nhập thông tin thủ công'),
+    );
     await tester.pumpAndSettle();
     await tester.ensureVisible(
       find.widgetWithText(TextFormField, 'Số CCCD (12 số) / Hộ chiếu'),
