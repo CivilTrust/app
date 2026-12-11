@@ -40,9 +40,13 @@ class ArtifactService {
 
   Future<ArtifactBundle> build(SigningSession session) async {
     final payer = WorkflowRules.isPayerProposal(session.draft);
+    // B may seal an "unconfirmed transfer" bundle while A has not confirmed
+    // (awaitingReceipt) or after escalation (paymentDisputed); the PDF then
+    // states that receipt is NOT confirmed.
+    final unconfirmed = _isUnconfirmedTransfer(session);
     if (session.partyA == null ||
         session.partyB == null ||
-        (!payer && session.payment == null)) {
+        (!payer && session.payment == null && !unconfirmed)) {
       throw StateError('Cần đủ hai chữ ký và xác nhận thanh toán.');
     }
     // Only mock (legacy) or self-declared identities may be exported; chip-
@@ -69,7 +73,9 @@ class ArtifactService {
           : EvidenceManifest.legacySchema,
       documentHash: documentHash,
       evidenceHash: evidenceHash,
-      session: payer
+      // An unconfirmed-transfer bundle keeps its real state so importers can
+      // tell it apart from a receipt-confirmed one.
+      session: payer || unconfirmed
           ? session
           : session.copyWith(state: AgreementState.committedPendingAnchor),
       signedSnapshotHash: payer
@@ -192,6 +198,20 @@ class ArtifactService {
             pw.Text(
               'Hồ sơ đủ hai chữ ký. Thanh toán được ghi nhận riêng trong evidence; PDF này không xác nhận đã nhận tiền.',
             ),
+          ] else if (session.payment == null) ...[
+            pw.Text(
+              'Bên B báo đã chuyển tiền: '
+              '${session.transfer?['reference']?.toString().trim().isNotEmpty == true ? session.transfer!['reference'] : '(không ghi mã giao dịch)'}',
+            ),
+            pw.Text(
+              'Báo lúc: ${session.transfer?['reportedAt'] ?? 'không rõ'}',
+            ),
+            pw.Text(
+              'CHƯA có xác nhận đã nhận tiền của Bên A '
+              '(${session.state == AgreementState.paymentDisputed ? 'đang đối soát' : 'đang chờ A xác nhận'}). '
+              'PDF này chỉ ghi nhận việc Bên B báo đã chuyển.',
+            ),
+            ..._embeddedTransferImage(session.transfer),
           ] else ...[
             pw.Text('Thanh toán/nhận tiền: ${session.payment!.reference}'),
             pw.Text(
@@ -265,6 +285,12 @@ class ArtifactService {
     }
     return widgets;
   }
+
+  static bool _isUnconfirmedTransfer(SigningSession session) =>
+      session.payment == null &&
+      session.transfer != null &&
+      (session.state == AgreementState.awaitingReceipt ||
+          session.state == AgreementState.paymentDisputed);
 
   List<pw.Widget> _embeddedTransferImage(Map<String, dynamic>? transfer) {
     final attachment = transfer?['attachment'];
@@ -412,7 +438,7 @@ class ArtifactService {
     final actualEvidence = _hash.keccakHex(
       utf8.encode(
         canonicalJson(
-          (payer
+          (payer || _isUnconfirmedTransfer(manifest.session)
                   ? manifest.session
                   : manifest.session.copyWith(
                       state: AgreementState.paymentConfirmed,
