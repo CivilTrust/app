@@ -356,7 +356,9 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     stage = 2;
     message = identityService.isManual
         ? 'Đã xác nhận thông tin tự khai của ${creatorRole.label}.'
-        : 'Đã điền thông tin ${creatorRole.label} từ CCCD mock.';
+        : identityService.isMock
+        ? 'Đã điền thông tin ${creatorRole.label} từ CCCD mock.'
+        : 'Đã điền thông tin ${creatorRole.label} từ chip CCCD / Hộ chiếu.';
   });
 
   /// Money is displayed grouped ("50.000.000") but stored as plain digits so
@@ -839,7 +841,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
         onCancel: identityService.cancel,
         actionLabel: identityService.isMock
             ? 'Quét CCCD mô phỏng (${creatorRole.label})'
-            : 'Quét chip CCCD / Hộ chiếu (${creatorRole.label})',
+            : 'Quét MRZ → chip CCCD - Hộ chiếu (${creatorRole.label})',
       ),
       const SizedBox(height: AppSpacing.xs),
       Align(
@@ -910,14 +912,10 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
                     tone: AppTone.info,
                     title: 'Chiều chuyển tiền',
                     message: switch (selectedTemplate!.kind) {
-                      ContractKind.loan =>
-                        'Bên B là bên cho vay, giải ngân khoản vay vào tài khoản của Bên A.',
-                      ContractKind.lease =>
-                        'Bên B là bên thuê, chuyển tiền kỳ đầu vào tài khoản của Bên A (bên cho thuê).',
-                      ContractKind.settlement =>
-                        'Bên B là bên thanh toán tất toán/hoàn trả, chuyển tiền vào tài khoản của Bên A.',
-                      ContractKind.deposit =>
-                        'Bên B là bên đặt cọc, chuyển tiền đặt cọc vào tài khoản của Bên A.',
+                      ContractKind.loan => 'Bên B là bên cho vay, giải ngân khoản vay vào tài khoản của Bên A.',
+                      ContractKind.lease => 'Bên B là bên thuê, chuyển tiền kỳ đầu vào tài khoản của Bên A (bên cho thuê).',
+                      ContractKind.settlement => 'Bên B là bên thanh toán tất toán/hoàn trả, chuyển tiền vào tài khoản của Bên A.',
+                      ContractKind.deposit => 'Bên B là bên đặt cọc, chuyển tiền đặt cọc vào tài khoản của Bên A.',
                     },
                   ),
                   const SizedBox(height: 14),
@@ -1398,7 +1396,11 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
         CircleAvatar(
           radius: 26,
           backgroundColor: AppTone.success.bg(context),
-          child: Icon(Icons.check, size: 28, color: AppTone.success.fg(context)),
+          child: Icon(
+            Icons.check,
+            size: 28,
+            color: AppTone.success.fg(context),
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
         Text(

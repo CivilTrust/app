@@ -522,7 +522,9 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
     reviewed = false;
     message = identity.isManual
         ? 'Đã xác nhận thông tin của A. Nhập và kiểm tra tài khoản nhận tiền trước khi khóa bản cuối.'
-        : 'Đã đọc danh tính mock A. Nhập và kiểm tra tài khoản nhận tiền trước khi khóa bản cuối.';
+        : identity.isMock
+        ? 'Đã đọc danh tính mock A. Nhập và kiểm tra tài khoản nhận tiền trước khi khóa bản cuối.'
+        : 'Đã đọc danh tính A từ chip CCCD / Hộ chiếu. Nhập và kiểm tra tài khoản nhận tiền trước khi khóa bản cuối.';
   });
   Future<void> download() => run(() async {
     final bundle = await artifacts.local(widget.localId);
@@ -1556,7 +1558,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
               onConsentChanged: (v) => setState(() => consent = v),
               busy: busy,
               onVerify: readRecipient,
-              actionLabel: 'Quét chip CCCD / Hộ chiếu Bên A',
+              actionLabel: 'Quét MRZ → chip CCCD - Hộ chiếu Bên A',
             ),
             if (recipientPreview != null)
               Padding(

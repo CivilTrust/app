@@ -1,57 +1,33 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:flutter/material.dart';
 
-import 'document_reader_parser.dart';
+import 'mrz_scanner_page.dart';
 
-/// Captures a temporary camera shot of the document MRZ (back of CCCD or
-/// passport data page), runs on-device ML Kit OCR to extract and check-digit
-/// validate the ICAO 9303 BAC key, and immediately deletes the temporary image.
+/// Opens the in-app MRZ scanner, which streams camera frames through on-device
+/// ML Kit OCR and validates ICAO 9303 check digits before auto-capturing.
+///
+/// No photo is written to disk or uploaded: only the validated MRZ string is
+/// returned to the caller, and it is used solely to unlock the NFC chip (BAC).
 class MrzOcrService {
-  MrzOcrService({ImagePicker? picker}) : _picker = picker ?? ImagePicker();
+  const MrzOcrService();
 
-  final ImagePicker _picker;
+  bool get isSupported =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
-  /// Returns the validated `mrzBacKey`, or `null` if the user cancelled the
-  /// camera capture. Throws [FormatException] or [StateError] on OCR failure.
-  Future<String?> captureAndExtractBacKey() async {
-    if (kIsWeb ||
-        (defaultTargetPlatform != TargetPlatform.android &&
-            defaultTargetPlatform != TargetPlatform.iOS)) {
-      throw StateError(
-        'Chụp MRZ chỉ hỗ trợ trên thiết bị Android / iOS.',
-      );
+  /// Returns the scanner outcome. Callers must treat [MrzScanOutcome.captured]
+  /// with a null/invalid result as a failed scan.
+  Future<MrzScanOutcome> scanMrz(BuildContext context) async {
+    if (!isSupported) {
+      throw StateError('Quét MRZ chỉ hỗ trợ trên thiết bị Android / iOS.');
     }
-
-    final picked = await _picker.pickImage(
-      source: ImageSource.camera,
-      imageQuality: 95,
-      requestFullMetadata: false,
+    final outcome = await Navigator.of(context).push<MrzScanOutcome>(
+      MaterialPageRoute(
+        builder: (_) => const MrzScannerPage(),
+        fullscreenDialog: true,
+      ),
     );
-    if (picked == null) return null;
-
-    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
-    try {
-      final input = InputImage.fromFilePath(picked.path);
-      final recognized = await recognizer.processImage(input);
-      final parsed = DocumentReaderParser.extractMrzFromOcrText(
-        recognized.text,
-      );
-      final key = parsed.mrzBacKey;
-      if (key == null || key.isEmpty) {
-        throw const FormatException('Không trích xuất được khóa BAC từ MRZ.');
-      }
-      return key;
-    } finally {
-      await recognizer.close();
-      try {
-        final file = File(picked.path);
-        if (await file.exists()) {
-          await file.delete();
-        }
-      } catch (_) {}
-    }
+    return outcome ?? const MrzScanOutcome.cancelled();
   }
 }

@@ -23,7 +23,10 @@ void main() {
     await tester.tap(find.text('Chuyển tiền · Bên B'));
     await tester.pumpAndSettle();
     await chooseTemplate(tester, 'Đặt cọc');
-    expect(find.text('Quét chip CCCD / Hộ chiếu (Bên B)'), findsOneWidget);
+    expect(
+      find.text('Quét MRZ → chip CCCD - Hộ chiếu (Bên B)'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
   testWidgets(

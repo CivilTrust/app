@@ -28,6 +28,8 @@
 	<true/>
 	<key>NFCReaderUsageDescription</key>
 	<string>CivilTrust sử dụng NFC để đọc thông tin CCCD theo sự đồng ý của bạn.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>CivilTrust dùng camera để đọc vùng MRZ trên CCCD/hộ chiếu. Khung hình được xử lý ngay trên thiết bị và không được tải lên máy chủ.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

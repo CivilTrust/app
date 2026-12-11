@@ -8,12 +8,14 @@ import 'document_guide.dart';
 import 'document_reader_parser.dart';
 import 'identity_service.dart';
 import 'mrz_ocr_service.dart';
+import 'mrz_scanner_page.dart';
 
-/// Unified, NFC-only identity verification card.
-/// In real NFC mode (`!isMock`), captures a temporary camera shot of the MRZ
-/// (back of CCCD or passport data page) via on-device ML Kit OCR to extract the
-/// ICAO 9303 BAC key, deletes the temporary photo immediately, and starts NFC.
-/// Manual BAC entry is hidden by default and only exposed as a fallback.
+/// Unified NFC identity card.
+/// In real mode (`!isMock`), opens the in-app live MRZ scanner. Camera frames
+/// are processed in memory by on-device ML Kit OCR; when the ICAO 9303 check
+/// digits validate, the BAC key is passed to the native NFC reader immediately.
+/// The contract is filled from chip data (DG1/SOD), never from the MRZ itself.
+/// No photo is written to disk. Manual BAC entry is hidden as a fallback only.
 class IdentityVerifyCard extends StatefulWidget {
   const IdentityVerifyCard({
     required this.title,
@@ -26,10 +28,9 @@ class IdentityVerifyCard extends StatefulWidget {
     this.busy = false,
     this.enabled = true,
     this.isMock = false,
-    this.actionLabel = 'Chụp MRZ & Quét chip NFC',
-    this.subtitle = 'Chụp nhanh mặt sau CCCD / trang Hộ chiếu để mở khóa chip, rồi chạm vào mặt sau máy.',
-    this.consentLabel =
-        'Tôi đồng ý quét chip CCCD / Hộ chiếu để lập và ký hợp đồng.',
+    this.actionLabel = 'Quét MRZ → chip NFC',
+    this.subtitle = 'Quét trực tiếp vùng MRZ để mở khóa chip, rồi chạm chip CCCD / Hộ chiếu. Dữ liệu điền hợp đồng lấy từ chip, không lấy từ MRZ.',
+    this.consentLabel = 'Tôi đồng ý đọc vùng MRZ và quét chip CCCD / Hộ chiếu để lập và ký hợp đồng.',
     super.key,
   });
 
@@ -39,6 +40,7 @@ class IdentityVerifyCard extends StatefulWidget {
   final VoidCallback onVerify;
   final IdentityService? identityService;
   final MrzOcrService? ocrService;
+
   final VoidCallback? onCancel;
   final bool busy;
   final bool enabled;
@@ -81,21 +83,31 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
       _mrzError = null;
     });
     try {
-      final bacKey = await _ocr.captureAndExtractBacKey();
+      final outcome = await _ocr.scanMrz(context);
       if (!mounted) return;
-      if (bacKey == null) {
-        setState(() => _ocrBusy = false);
-        return;
-      }
-      widget.identityService?.setBacKey(bacKey);
       setState(() => _ocrBusy = false);
-      widget.onVerify();
-    } on FormatException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _ocrBusy = false;
-        _mrzError = e.message;
-      });
+      switch (outcome.exit) {
+        case MrzScanExit.captured:
+          final result = outcome.result;
+          final bacKey = result?.mrzBacKey;
+          if (result == null ||
+              result.checkDigitsValid != true ||
+              bacKey == null ||
+              bacKey.isEmpty) {
+            setState(() {
+              _mrzError = 'MRZ chưa hợp lệ. Hãy quét lại rõ nét hoặc dùng nhập thủ công bên dưới.';
+            });
+            return;
+          }
+          // MRZ is only the BAC unlock key. Immediately require the chip
+          // scan; the contract is autofilled from authenticated chip data.
+          widget.identityService?.setBacKey(bacKey);
+          widget.onVerify();
+        case MrzScanExit.manualEntry:
+          setState(() => _showManualFallback = true);
+        case MrzScanExit.cancelled:
+          break;
+      }
     } on StateError catch (e) {
       if (!mounted) return;
       setState(() {
@@ -106,7 +118,7 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
       if (!mounted) return;
       setState(() {
         _ocrBusy = false;
-        _mrzError = 'Không quét được ảnh MRZ. Hãy chụp lại rõ nét hoặc dùng nhập thủ công bên dưới.';
+        _mrzError = 'Không mở được bộ quét MRZ. Hãy thử lại hoặc dùng nhập thủ công bên dưới.';
       });
     }
   }
@@ -307,6 +319,13 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                 message:
                     'Để xác nhận đúng là bạn. Dữ liệu chỉ xử lý trên máy này.',
               ),
+              if (widget.busy && !widget.isMock) ...[
+                const SizedBox(height: AppSpacing.xs),
+                const StatusMessage(
+                  'Đã có khóa mở chip. Hãy đặt CCCD / Hộ chiếu vào mặt sau điện thoại và giữ yên để đọc dữ liệu chip.',
+                  tone: AppTone.info,
+                ),
+              ],
               if (_mrzError != null) ...[
                 const SizedBox(height: AppSpacing.xs),
                 StatusMessage(_mrzError!, tone: AppTone.danger),
@@ -321,7 +340,7 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                   ),
                   label: Text(
                     _ocrBusy
-                        ? 'Đang đọc MRZ từ ảnh...'
+                        ? 'Đang mở bộ quét MRZ...'
                         : widget.busy
                         ? _document.tapHint
                         : widget.actionLabel,

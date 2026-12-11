@@ -181,7 +181,9 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
     step = 2;
     message = identityService.isManual
         ? 'Đã xác nhận thông tin tự khai của Bên B.'
-        : 'Đã điền thông tin Bên B từ CCCD mock.';
+        : identityService.isMock
+        ? 'Đã điền thông tin Bên B từ CCCD mock.'
+        : 'Đã điền thông tin Bên B từ chip CCCD / Hộ chiếu.';
   });
 
   Future<void> sign() => _run(() async {
@@ -432,7 +434,7 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
           enabled: payment != null,
           onVerify: identify,
           onCancel: identityService.cancel,
-          actionLabel: 'Quét chip CCCD / Hộ chiếu Bên B',
+          actionLabel: 'Quét MRZ → chip CCCD - Hộ chiếu Bên B',
         ),
       ],
     );
