@@ -3,8 +3,10 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
-import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
+
+import '../../ui/notifier.dart';
+import '../../ui/save_bytes.dart';
 
 import '../../core/encoding/encoding_utils.dart';
 
@@ -135,22 +137,34 @@ Future<void> exportBundleWithOptionalPassword(
   if (password == null) return; // cancelled
 
   if (password.isEmpty) {
-    await FileSaver.instance.saveFile(
-      name: baseName,
-      bytes: zipBytes,
-      fileExtension: 'zip',
-      mimeType: MimeType.zip,
-    );
+    await _saveAndConfirm(context, '$baseName.zip', zipBytes);
     return;
   }
 
   final encrypted = await ProtectedBundleCodec.encryptZip(zipBytes, password);
-  await FileSaver.instance.saveFile(
-    name: baseName,
-    bytes: encrypted,
-    fileExtension: 'ctbundle',
-    mimeType: MimeType.other,
+  await _saveAndConfirm(context, '$baseName.ctbundle', encrypted);
+
+  // The user picked the destination in the system dialog; confirm the name.
+  if (context.mounted) {
+    showAppToast(context, 'Đã lưu gói bằng chứng.');
+  }
+}
+
+
+
+Future<void> _saveAndConfirm(
+  BuildContext context,
+  String fileName,
+  Uint8List bytes,
+) async {
+  final saved = await saveBytes(
+    fileName: fileName,
+    bytes: bytes,
+    mimeType: fileName.endsWith('.zip')
+        ? 'application/zip'
+        : 'application/octet-stream',
   );
+  if (saved == null || !context.mounted) return;
 }
 
 /// Prompts the user for the password of a `.ctbundle` file.

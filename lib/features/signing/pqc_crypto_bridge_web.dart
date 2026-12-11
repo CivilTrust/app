@@ -8,7 +8,10 @@ external _JsCivilTrustPqc? get _jsPqc;
 
 extension type _JsCivilTrustPqc._(JSObject _) implements JSObject {
   external _JsPqcKeyPair generateMlDsa65KeyPair();
-  external JSUint8Array signMlDsa65(JSUint8Array message, JSUint8Array secretKey);
+  external JSUint8Array signMlDsa65(
+    JSUint8Array message,
+    JSUint8Array secretKey,
+  );
   external JSBoolean verifyMlDsa65(
     JSUint8Array message,
     JSUint8Array signature,
@@ -53,6 +56,9 @@ class WebPqcCryptoBridge implements PqcCryptoBridge {
     return pqc.signMlDsa65(message.toJS, secretKey.toJS).toDart;
   }
 
+  /// ML-DSA-65 detached signature length (FIPS 204).
+  static const _signatureLength = 3309;
+
   @override
   Future<bool> verifyMlDsa65({
     required Uint8List message,
@@ -61,8 +67,15 @@ class WebPqcCryptoBridge implements PqcCryptoBridge {
   }) async {
     final pqc = _jsPqc;
     if (pqc == null) return false;
+    // The native bridge (pqcrypto) returns an *attached* signed message
+    // (signature || message), while noble-post-quantum verifies a detached
+    // signature. Strip the embedded message so a signature produced on the
+    // phone verifies on the web.
+    final detached = signature.length > _signatureLength
+        ? Uint8List.sublistView(signature, 0, _signatureLength)
+        : signature;
     return pqc
-        .verifyMlDsa65(message.toJS, signature.toJS, publicKey.toJS)
+        .verifyMlDsa65(message.toJS, detached.toJS, publicKey.toJS)
         .toDart;
   }
 }

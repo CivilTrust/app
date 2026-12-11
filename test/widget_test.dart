@@ -7,37 +7,38 @@ import 'package:flutter/material.dart' show BackButton, ListView;
 import 'helpers/create_flow.dart';
 
 void main() {
-  testWidgets('opens on the Figma home dashboard and supports back navigation', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const CivilTrustApp());
-    await tester.pumpAndSettle();
-    expect(find.text('Tạo hợp đồng mới'), findsOneWidget);
-    expect(find.text('Gần đây'), findsOneWidget);
-    expect(find.text('Lưu bản nháp'), findsNothing);
-    expect(find.text('Trang chủ'), findsOneWidget);
+  testWidgets(
+    'opens on the Figma home dashboard and supports back navigation',
+    (tester) async {
+      await tester.pumpWidget(const CivilTrustApp());
+      await tester.pumpAndSettle();
+      expect(find.text('Tạo hợp đồng mới'), findsOneWidget);
+      expect(find.text('Gần đây'), findsOneWidget);
+      expect(find.text('Lưu bản nháp'), findsNothing);
+      expect(find.text('Trang chủ'), findsOneWidget);
 
-    // Legal pages live in the "Thêm" sheet (Figma M1) on Hồ sơ.
-    await tester.tap(find.text('Hồ sơ'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Thêm'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Chính sách quyền riêng tư'));
-    await tester.pumpAndSettle();
-    expect(find.text('Bản dự thảo'), findsOneWidget);
-    expect(find.textContaining('91/2025/QH15'), findsWidgets);
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
+      // Legal pages live in the "Thêm" sheet (Figma M1) on Hồ sơ.
+      await tester.tap(find.text('Hồ sơ'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Thêm'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chính sách quyền riêng tư'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bản dự thảo'), findsOneWidget);
+      expect(find.textContaining('91/2025/QH15'), findsWidgets);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Tham gia'));
-    await tester.pumpAndSettle();
-    expect(find.text('Tham gia hợp đồng'), findsOneWidget);
+      await tester.tap(find.text('Tham gia'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tham gia hợp đồng'), findsOneWidget);
 
-    // System back returns to the previous tab instead of closing the app.
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Tham gia hợp đồng'), findsNothing);
-  });
+      // System back returns to the previous tab instead of closing the app.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Tham gia hợp đồng'), findsNothing);
+    },
+  );
 
   testWidgets('home shows the template grid; "+" opens the chooser', (
     tester,
@@ -76,7 +77,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Bước 2/4'), findsOneWidget);
-    expect(find.text('Xác minh Bên A · Bên vay'), findsOneWidget);
+    expect(find.text('Xác minh Bên A · Bên cho vay'), findsOneWidget);
     expect(find.text('Lưu bản nháp'), findsOneWidget);
     expect(tester.takeException(), isNull);
 

@@ -31,6 +31,7 @@ import '../features/workspace/workspace_service.dart';
 import '../features/workspace/workspace_history_page.dart';
 import '../features/workspace/workspace_detail_page.dart';
 import '../core/models/agreement.dart';
+import '../core/models/identity_evidence.dart';
 import '../core/models/identity_profile.dart';
 import '../features/sessions/session_models.dart';
 
@@ -340,7 +341,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
 
   Future<void> openRecord(String id) async {
     final local = workspace.record(id);
-    await workspace.validator.validate(workspace.session(local));
+    await workspace.validator.validateInBackground(workspace.session(local));
     if (!{'partyA', 'partyB'}.contains(local['role'])) {
       throw const FormatException('Vai trò hồ sơ không hợp lệ.');
     }
@@ -364,6 +365,8 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
     AgreementDraft draft,
     String formId,
     IdentityProfile? profile,
+    String? bacKey,
+    IdentityEvidence? evidence,
   ) async {
     if (!await unlock()) {
       throw StateError(
@@ -374,6 +377,8 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
       draft,
       formId: formId,
       identityProfile: profile,
+      bacKey: bacKey,
+      creatorIdentity: evidence,
     );
     final previous = vault.records
         .where((r) => r['localId'] == formId)

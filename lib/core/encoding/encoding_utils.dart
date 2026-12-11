@@ -45,6 +45,21 @@ Uint8List uint256Bytes(BigInt value) {
   return bytes;
 }
 
+/// Deep copy of JSON-compatible data.
+///
+/// Equivalent to `jsonDecode(jsonEncode(value))` for vault records, but without
+/// serialising and re-parsing multi-megabyte payloads.
+Object? deepCopyJson(Object? value) {
+  if (value is Map) {
+    return <String, dynamic>{
+      for (final entry in value.entries)
+        entry.key.toString(): deepCopyJson(entry.value),
+    };
+  }
+  if (value is List) return <Object?>[for (final item in value) deepCopyJson(item)];
+  return value;
+}
+
 String canonicalJson(Object? value) => jsonEncode(_canonicalize(value));
 
 Object? _canonicalize(Object? value) {

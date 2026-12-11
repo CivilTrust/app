@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -10,8 +11,11 @@ import '../../core/crypto/hash_service.dart';
 import '../../core/encoding/encoding_utils.dart';
 import '../../core/formatting/display_formatters.dart';
 import '../../core/models/agreement.dart';
+import '../../core/models/party_role.dart';
+import '../../core/models/party_signature.dart';
 import '../../core/models/identity_evidence.dart';
 import 'evidence_manifest.dart';
+import 'pdf_fonts.dart';
 import '../workspace/workflow_rules.dart';
 import '../workspace/payer_proposal.dart';
 import '../payment/payment_details.dart';
@@ -30,13 +34,44 @@ class ArtifactBundle {
 class ArtifactService {
   ArtifactService(
     this._hash, {
+    PdfFonts? fonts,
     Future<pw.Font> Function()? regularFont,
     Future<pw.Font> Function()? boldFont,
-  }) : _regularFont = regularFont ?? PdfGoogleFonts.notoSansRegular,
+  }) : _fonts = fonts,
+       _regularFont = regularFont ?? PdfGoogleFonts.notoSansRegular,
        _boldFont = boldFont ?? PdfGoogleFonts.notoSansBold;
   final HashService _hash;
+  final PdfFonts? _fonts;
   final Future<pw.Font> Function() _regularFont;
   final Future<pw.Font> Function() _boldFont;
+
+
+  /// Builds the bundle on a background isolate so PDF layout, hashing and ZIP
+  /// encoding never block the UI. Falls back to [build] on web (no isolates).
+  Future<ArtifactBundle> buildInBackground(SigningSession session) async {
+    final fonts = await PdfFonts.load();
+    final result = await compute(_buildBundleTask, <String, Object?>{
+      'session': session.toJson(),
+      'regular': fonts.regularBytes,
+      'bold': fonts.boldBytes,
+    });
+    return _bundleFrom(result);
+  }
+
+  /// Restores a ZIP on a background isolate (inflate + document hash checks).
+  Future<ArtifactBundle> restoreBundleInBackground(Uint8List bytes) async {
+    final result = await compute(_restoreBundleTask, bytes);
+    return _bundleFrom(result);
+  }
+
+  static ArtifactBundle _bundleFrom(Map<String, Object?> result) =>
+      ArtifactBundle(
+        pdf: result['pdf'] as Uint8List,
+        zip: result['zip'] as Uint8List,
+        evidence: EvidenceManifest.fromJson(
+          Map<String, dynamic>.from(result['evidence'] as Map),
+        ),
+      );
 
   Future<ArtifactBundle> build(SigningSession session) async {
     final payer = WorkflowRules.isPayerProposal(session.draft);
@@ -148,94 +183,576 @@ class ArtifactService {
     SigningSession session,
     String evidenceHash,
   ) async {
-    final regular = await _regularFont();
-    final bold = await _boldFont();
+    final regular = _fonts?.regular ?? await _regularFont();
+    final bold = _fonts?.bold ?? await _boldFont();
     final doc = pw.Document();
     final d = session.draft;
-    final amountLabel = switch (d.templateId) {
-      'deposit-v1' => 'Số tiền đặt cọc',
-      'loan-v1' => 'Số tiền vay',
-      'lease-v1' => 'Số tiền thanh toán kỳ đầu',
-      'settlement-v1' => 'Số tiền tất toán / hoàn trả',
-      _ => 'Giá trị giao dịch',
-    };
+    final code = _agreementCode(d.id);
+    final state = _stateLabel(session.state);
+    final payer = WorkflowRules.isPayerProposal(d);
+    final amountLabel = _amountLabel(d.templateId);
+
     doc.addPage(
       pw.MultiPage(
         theme: pw.ThemeData.withFont(base: regular, bold: bold),
         pageFormat: PdfPageFormat.a4,
-        build: (_) => [
-          pw.Header(level: 0, child: pw.Text('THỎA THUẬN ĐIỆN TỬ CIVILTRUST')),
-          pw.Text(d.title, style: pw.TextStyle(font: bold, fontSize: 16)),
+        margin: const pw.EdgeInsets.fromLTRB(40, 44, 40, 44),
+        header: (context) => _pdfHeader(bold, code),
+        footer: (context) => _pdfFooter(context),
+        build: (context) => [
+          _titleBlock(bold, d, session.state, state),
+          pw.SizedBox(height: 16),
+          _metaTable(session, code, state),
+          pw.SizedBox(height: 20),
+          _sectionTitle(bold, 'CÁC BÊN THAM GIA'),
+          pw.SizedBox(height: 6),
+          _partiesTable(bold, session),
+          pw.SizedBox(height: 20),
+          _sectionTitle(bold, 'ĐIỀU KHOẢN THỎA THUẬN'),
+          pw.SizedBox(height: 6),
           pw.Text(
-            'Mẫu dữ liệu: ${d.templateId}',
-            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+            d.terms,
+            textAlign: pw.TextAlign.justify,
+            style: const pw.TextStyle(fontSize: 10.5),
           ),
-          pw.Text(
-            'BẢN DEMO: danh tính mô phỏng, chữ ký Ed25519 tạm thời; '
-            'xác nhận nhận tiền do Bên A tự khai.',
-            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
-          ),
-          pw.SizedBox(height: 12),
-          pw.Text(d.terms),
-          pw.SizedBox(height: 12),
-          pw.Text('$amountLabel: ${DisplayFormatters.vnd(d.amountVnd)}'),
+          pw.SizedBox(height: 10),
+          _amountBox(bold, amountLabel, d),
           ..._embeddedDraftAttachments(d.attachments),
-          pw.Divider(),
-          _signatureBlock(
-            'Bên A',
-            session.partyA!.identity,
-            session.partyA!.signedAt,
+          pw.SizedBox(height: 20),
+          _sectionTitle(
+            bold,
+            payer ? 'TÀI KHOẢN THANH TOÁN CỦA BÊN A' : 'THANH TOÁN & XÁC NHẬN',
           ),
-          _signatureBlock(
-            'Bên B',
-            session.partyB!.identity,
-            session.partyB!.signedAt,
-          ),
-          if (WorkflowRules.isPayerProposal(d)) ...[
-            pw.Text(
-              'Thông tin nhận tiền A:\n${PaymentDetails.fromDraft(d).copyText}',
-            ),
-            pw.Text(
-              'Hồ sơ đủ hai chữ ký. Thanh toán được ghi nhận riêng trong evidence; PDF này không xác nhận đã nhận tiền.',
-            ),
-          ] else if (session.payment == null) ...[
-            pw.Text(
-              'Bên B báo đã chuyển tiền: '
-              '${session.transfer?['reference']?.toString().trim().isNotEmpty == true ? session.transfer!['reference'] : '(không ghi mã giao dịch)'}',
-            ),
-            pw.Text(
-              'Báo lúc: ${session.transfer?['reportedAt'] ?? 'không rõ'}',
-            ),
-            pw.Text(
-              'CHƯA có xác nhận đã nhận tiền của Bên A '
-              '(${session.state == AgreementState.paymentDisputed ? 'đang đối soát' : 'đang chờ A xác nhận'}). '
-              'PDF này chỉ ghi nhận việc Bên B báo đã chuyển.',
-            ),
-            ..._embeddedTransferImage(session.transfer),
-          ] else ...[
-            pw.Text('Thanh toán/nhận tiền: ${session.payment!.reference}'),
-            pw.Text(
-              'Xác nhận lúc: ${session.payment!.confirmedAt.toUtc().toIso8601String()}',
-            ),
-            ..._embeddedTransferImage(session.transfer),
-          ],
-          pw.Divider(),
-          pw.Text('Mã nội dung đã ký: ${session.frozenDigest}'),
-          pw.Text(
-            '${WorkflowRules.isPayerProposal(d) ? 'Mã hồ sơ tại thời điểm đủ hai chữ ký' : 'Mã evidence trước khi gửi Notary'}: $evidenceHash',
-          ),
-          pw.SizedBox(height: 8),
-          pw.Text(
-            'Bản PDF này là hiện vật bất biến. SCT và Merkle proof được lưu trong '
-            'evidence.civiltrust.json để tránh vòng lặp hash. Chữ ký A/B xác thực '
-            'digest nội dung đã khóa; xác nhận nhận tiền là ghi nhận riêng của Bên A.',
-            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
-          ),
+          pw.SizedBox(height: 6),
+          _paymentTable(bold, session, payer),
+          ..._embeddedTransferImage(session.transfer),
+          pw.SizedBox(height: 20),
+          _sectionTitle(bold, 'CHỨNG CỨ ĐIỆN TỬ & TÍNH TOÀN VẸN'),
+          pw.SizedBox(height: 6),
+          _integrityTable(bold, session, evidenceHash, payer),
+          pw.SizedBox(height: 24),
+          _sectionTitle(bold, 'CHỮ KÝ ĐIỆN TỬ'),
+          pw.SizedBox(height: 6),
+          _signatureTable(bold, session),
+          pw.SizedBox(height: 12),
+          _disclaimer(),
         ],
       ),
     );
     return doc.save();
   }
+
+  String _agreementCode(String id) =>
+      'CT-${_hash.keccakHex(utf8.encode(id)).substring(2, 10).toUpperCase()}';
+
+  String _amountLabel(String templateId) => switch (templateId) {
+    'deposit-v1' => 'Số tiền đặt cọc',
+    'loan-v1' => 'Số tiền vay',
+    'lease-v1' => 'Số tiền thanh toán kỳ đầu',
+    'settlement-v1' => 'Số tiền tất toán / hoàn trả',
+    _ => 'Giá trị giao dịch',
+  };
+
+  String _dateLabel(DateTime? value) {
+    if (value == null) return '—';
+    final v = value.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(v.day)}/${two(v.month)}/${v.year} '
+        '${two(v.hour)}:${two(v.minute)}';
+  }
+
+  String _stateLabel(AgreementState state) => switch (state) {
+    AgreementState.draft => 'Bản nháp',
+    AgreementState.contentFrozen => 'Đã khóa nội dung',
+    AgreementState.partyASigned => 'Bên A đã ký',
+    AgreementState.partyBSigned => 'Bên B đã ký',
+    AgreementState.bothSigned => 'Đủ hai chữ ký',
+    AgreementState.awaitingReceipt => 'Chờ xác nhận nhận tiền',
+    AgreementState.paymentDisputed => 'Đang đối soát thanh toán',
+    AgreementState.paymentConfirmed => 'Đã xác nhận nhận tiền',
+    AgreementState.finalized => 'Đã hoàn tất',
+    AgreementState.committedPendingAnchor => 'Đã hoàn tất · chờ neo',
+    AgreementState.batched => 'Đã neo theo lô',
+    AgreementState.changesRequested => 'Đề nghị chỉnh sửa',
+    AgreementState.declined => 'Đã từ chối',
+    AgreementState.cancelRequested => 'Đề nghị hủy',
+    AgreementState.cancelled => 'Đã hủy',
+    AgreementState.abandoned => 'Đã hủy trước chuyển tiền',
+  };
+
+  PdfColor _stateColor(AgreementState state) => switch (state) {
+    AgreementState.paymentConfirmed ||
+    AgreementState.finalized ||
+    AgreementState.committedPendingAnchor ||
+    AgreementState.batched ||
+    AgreementState.bothSigned =>
+      PdfColor.fromHex('#0F7B3F'),
+    AgreementState.paymentDisputed ||
+    AgreementState.declined ||
+    AgreementState.cancelled ||
+    AgreementState.abandoned =>
+      PdfColor.fromHex('#B42318'),
+    AgreementState.awaitingReceipt || AgreementState.cancelRequested =>
+      PdfColor.fromHex('#B54708'),
+    _ => PdfColor.fromHex('#475467'),
+  };
+
+  pw.Widget _pdfHeader(pw.Font bold, String code) => pw.Column(
+    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+    children: [
+      pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text(
+            'CIVILTRUST',
+            style: pw.TextStyle(
+              font: bold,
+              fontSize: 8,
+              letterSpacing: 1.6,
+              color: PdfColors.grey700,
+            ),
+          ),
+          pw.Text(
+            code,
+            style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+          ),
+        ],
+      ),
+      pw.SizedBox(height: 4),
+      pw.Divider(height: 1, thickness: 0.7, color: PdfColors.grey400),
+    ],
+  );
+
+  pw.Widget _pdfFooter(pw.Context context) => pw.Column(
+    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+    children: [
+      pw.Divider(height: 1, thickness: 0.7, color: PdfColors.grey400),
+      pw.SizedBox(height: 4),
+      pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text(
+            'Bản PDF bất biến · chữ ký demo, không phải chứng thư số hợp pháp',
+            style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+          ),
+          pw.Text(
+            'Trang ${context.pageNumber}/${context.pagesCount}',
+            style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  pw.Widget _titleBlock(
+    pw.Font bold,
+    AgreementDraft d,
+    AgreementState stateValue,
+    String state,
+  ) =>
+      pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            'THỎA THUẬN ĐIỆN TỬ',
+            style: pw.TextStyle(
+              font: bold,
+              fontSize: 9,
+              letterSpacing: 1.8,
+              color: PdfColors.grey700,
+            ),
+          ),
+          pw.SizedBox(height: 6),
+          pw.Text(
+            d.title,
+            style: pw.TextStyle(font: bold, fontSize: 20, lineSpacing: 2),
+          ),
+          pw.SizedBox(height: 8),
+          pw.Row(
+            children: [
+              pw.Container(
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 3,
+                ),
+                decoration: pw.BoxDecoration(
+                  color: _stateColor(stateValue),
+                  borderRadius: pw.BorderRadius.circular(3),
+                ),
+                child: pw.Text(
+                  state,
+                  style: pw.TextStyle(
+                    font: bold,
+                    fontSize: 8,
+                    color: PdfColors.white,
+                  ),
+                ),
+              ),
+              pw.SizedBox(width: 8),
+              pw.Text(
+                'Xuất ngày ${_dateLabel(DateTime.now())}',
+                style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+              ),
+            ],
+          ),
+        ],
+      );
+
+  pw.TableRow _kvRow(String k1, String v1, String k2, String v2) {
+    final keyStyle = pw.TextStyle(fontSize: 9, color: PdfColors.grey600);
+    final valueStyle = const pw.TextStyle(fontSize: 10);
+    pw.Widget cell(String text, {bool key = false}) => pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: pw.Text(text, style: key ? keyStyle : valueStyle),
+    );
+    return pw.TableRow(
+      children: [
+        cell(k1, key: true),
+        cell(v1),
+        cell(k2, key: true),
+        cell(v2),
+      ],
+    );
+  }
+
+  pw.Widget _metaTable(
+    SigningSession session,
+    String code,
+    String state,
+  ) => pw.Table(
+    border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.6),
+    columnWidths: const {
+      0: pw.FixedColumnWidth(96),
+      1: pw.FlexColumnWidth(2),
+      2: pw.FixedColumnWidth(96),
+      3: pw.FlexColumnWidth(1.4),
+    },
+    children: [
+      _kvRow('Mã hợp đồng', code, 'Mẫu', session.draft.templateId),
+      _kvRow('Trạng thái', state, 'Số tiền', DisplayFormatters.vnd(session.draft.amountVnd)),
+      _kvRow(
+        'Số điều khoản',
+        '${_clauseCount(session.draft.terms)}',
+        'Bên A ký',
+        _dateLabel(session.partyA?.signedAt),
+      ),
+      _kvRow(
+        'Gói chứng cứ',
+        'evidence.civiltrust.json',
+        'Bên B ký',
+        _dateLabel(session.partyB?.signedAt),
+      ),
+    ],
+  );
+
+  int _clauseCount(String terms) => RegExp(
+    r'^(Điều|ĐIỀU) \d+',
+    multiLine: true,
+  ).allMatches(terms).length;
+
+  pw.Widget _sectionTitle(pw.Font bold, String text) => pw.Container(
+    padding: const pw.EdgeInsets.only(bottom: 4),
+    decoration: const pw.BoxDecoration(
+      border: pw.Border(bottom: pw.BorderSide(color: PdfColors.grey400, width: 0.6)),
+    ),
+    child: pw.Text(
+      text,
+      style: pw.TextStyle(font: bold, fontSize: 10, letterSpacing: 1.1),
+    ),
+  );
+
+  pw.Widget _fieldLine(String label, String value) => pw.Padding(
+    padding: const pw.EdgeInsets.only(bottom: 4),
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text(
+          label.toUpperCase(),
+          style: pw.TextStyle(
+            fontSize: 7.5,
+            letterSpacing: 0.6,
+            color: PdfColors.grey600,
+          ),
+        ),
+        pw.Text(value, style: const pw.TextStyle(fontSize: 9.5)),
+      ],
+    ),
+  );
+
+  pw.Widget _partiesTable(pw.Font bold, SigningSession session) {
+    final roleA = _partyLabel(PartyRole.partyA, session.draft.templateId);
+    final roleB = _partyLabel(PartyRole.partyB, session.draft.templateId);
+    pw.Widget party(String role, PartySignature? signature) {
+      IdentityEvidence? evidence;
+      if (signature != null) {
+        try {
+          evidence = IdentityEvidence.fromJson(signature.identity);
+        } catch (_) {
+          evidence = null;
+        }
+      }
+      return pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            signature?.identity['displayName']?.toString() ?? '—',
+            style: pw.TextStyle(font: bold, fontSize: 11),
+          ),
+          pw.Text(
+            role,
+            style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey600),
+          ),
+          pw.SizedBox(height: 6),
+          _fieldLine('Giấy tờ', evidence?.documentNumberMasked ?? '—'),
+          _fieldLine(
+            'Xác thực',
+            signature == null ? '—' : _assuranceText(signature.identity),
+          ),
+          _fieldLine('Ký lúc', _dateLabel(signature?.signedAt)),
+        ],
+      );
+    }
+
+    return pw.Table(
+      border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.6),
+      children: [
+        pw.TableRow(
+          children: [
+            pw.Padding(
+              padding: const pw.EdgeInsets.all(10),
+              child: party(roleA, session.partyA),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.all(10),
+              child: party(roleB, session.partyB),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  pw.Widget _amountBox(pw.Font bold, String label, AgreementDraft d) =>
+      pw.Container(
+        width: double.infinity,
+        padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: pw.BoxDecoration(
+          color: PdfColors.grey100,
+          borderRadius: pw.BorderRadius.circular(4),
+        ),
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text(label, style: const pw.TextStyle(fontSize: 10)),
+            pw.Text(
+              DisplayFormatters.vnd(d.amountVnd),
+              style: pw.TextStyle(font: bold, fontSize: 13),
+            ),
+          ],
+        ),
+      );
+
+  pw.Widget _paymentTable(
+    pw.Font bold,
+    SigningSession session,
+    bool payer,
+  ) {
+    final rows = <List<String>>[];
+    if (payer) {
+      final details = PaymentDetails.fromDraft(session.draft);
+      rows
+        ..add(['Ngân hàng (BIN)', details.bankBin])
+        ..add(['Số tài khoản', details.accountNumber])
+        ..add(['Chủ tài khoản', details.accountName])
+        ..add(['Nội dung chuyển khoản', details.purpose])
+        ..add(['Số tiền', DisplayFormatters.vnd(details.amount)]);
+    } else if (session.payment != null) {
+      rows
+        ..add(['Mã giao dịch', session.payment!.reference])
+        ..add([
+          'Xác nhận nhận tiền',
+          _dateLabel(session.payment!.confirmedAt),
+        ]);
+    } else {
+      final reference =
+          session.transfer?['reference']?.toString().trim() ?? '';
+      rows
+        ..add([
+          'Bên B báo đã chuyển',
+          reference.isEmpty ? '(không ghi mã giao dịch)' : reference,
+        ])
+        ..add([
+          'Báo lúc',
+          session.transfer?['reportedAt']?.toString() ?? 'không rõ',
+        ])
+        ..add([
+          'Trạng thái',
+          session.state == AgreementState.paymentDisputed
+              ? 'Đang đối soát · Bên A chưa xác nhận đã nhận tiền'
+              : 'Chờ Bên A xác nhận đã nhận tiền',
+        ]);
+    }
+
+    return pw.Table(
+      border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.6),
+      columnWidths: const {
+        0: pw.FixedColumnWidth(140),
+        1: pw.FlexColumnWidth(),
+      },
+      children: [
+        for (final row in rows)
+          pw.TableRow(
+            children: [
+              pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 6,
+                ),
+                child: pw.Text(
+                  row[0],
+                  style: const pw.TextStyle(
+                    fontSize: 9,
+                    color: PdfColors.grey600,
+                  ),
+                ),
+              ),
+              pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 6,
+                ),
+                child: pw.Text(
+                  row[1],
+                  style: pw.TextStyle(
+                    fontSize: 10,
+                    font: row[0] == 'Số tiền' ? bold : null,
+                  ),
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  pw.Widget _integrityTable(
+    pw.Font bold,
+    SigningSession session,
+    String evidenceHash,
+    bool payer,
+  ) {
+    pw.TableRow row(String label, String value) => pw.TableRow(
+      children: [
+        pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: pw.Text(
+            label,
+            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600),
+          ),
+        ),
+        pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: pw.Text(
+            value,
+            style: const pw.TextStyle(fontSize: 8.5),
+          ),
+        ),
+      ],
+    );
+    return pw.Table(
+      border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.6),
+      columnWidths: const {
+        0: pw.FixedColumnWidth(150),
+        1: pw.FlexColumnWidth(),
+      },
+      children: [
+        row('Mã nội dung đã ký', session.frozenDigest ?? '—'),
+        row(
+          payer
+              ? 'Mã hồ sơ tại thời điểm đủ hai chữ ký'
+              : 'Mã evidence trước khi gửi Notary',
+          evidenceHash,
+        ),
+        row('Chuẩn băm', 'Keccak-256 (canonical JSON)'),
+        row(
+          'Chữ ký',
+          'Ed25519 + ML-DSA-65 (hybrid demo) · xác thực digest nội dung đã khóa',
+        ),
+        row(
+          'Ghi chú',
+          payer
+              ? 'Thanh toán được ghi nhận riêng trong evidence; PDF này không xác nhận đã nhận tiền.'
+              : 'SCT và Merkle proof nằm trong evidence.civiltrust.json để tránh vòng lặp hash.',
+        ),
+      ],
+    );
+  }
+
+  String _partyLabel(PartyRole role, String templateId) =>
+      '${role.label} · ${role.businessLabel(templateId)}';
+
+  pw.Widget _signatureTable(pw.Font bold, SigningSession session) {
+    final roleA = _partyLabel(PartyRole.partyA, session.draft.templateId);
+    final roleB = _partyLabel(PartyRole.partyB, session.draft.templateId);
+    pw.Widget cell(String role, PartySignature? signature) => pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text(
+          signature?.identity['displayName']?.toString() ?? '—',
+          style: pw.TextStyle(font: bold, fontSize: 10.5),
+        ),
+        pw.SizedBox(height: 2),
+        pw.Text(
+          role,
+          style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey600),
+        ),
+        pw.SizedBox(height: 18),
+        pw.Container(
+          height: 1,
+          width: 150,
+          color: PdfColors.grey500,
+        ),
+        pw.SizedBox(height: 4),
+        pw.Text(
+          'Ký điện tử lúc ${_dateLabel(signature?.signedAt)}',
+          style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
+        ),
+      ],
+    );
+
+    return pw.Table(
+      columnWidths: const {
+        0: pw.FlexColumnWidth(),
+        1: pw.FlexColumnWidth(),
+      },
+      children: [
+        pw.TableRow(
+          children: [
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(right: 12),
+              child: cell(roleA, session.partyA),
+            ),
+            cell(roleB, session.partyB),
+          ],
+        ),
+      ],
+    );
+  }
+
+  pw.Widget _disclaimer() => pw.Container(
+    width: double.infinity,
+    padding: const pw.EdgeInsets.all(10),
+    decoration: pw.BoxDecoration(
+      color: PdfColors.grey100,
+      borderRadius: pw.BorderRadius.circular(4),
+    ),
+    child: pw.Text(
+      'Bản PDF này là hiện vật bất biến của thỏa thuận. Chữ ký trong bản demo '
+      'không phải chứng thư số hợp pháp và không thay thế xác thực công dân. '
+      'Mọi thay đổi nội dung sau khi khóa đều làm sai lệch mã băm ở trên.',
+      style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
+    ),
+  );
 
   List<pw.Widget> _embeddedDraftAttachments(
     List<AgreementAttachment> attachments,
@@ -327,60 +844,6 @@ class ArtifactService {
     }
   }
 
-  pw.Widget _signatureBlock(
-    String label,
-    Map<String, dynamic> identity,
-    DateTime at,
-  ) {
-    final attributes = identity['attributes'] is Map
-        ? Map<String, dynamic>.from(identity['attributes'] as Map)
-        : const <String, dynamic>{};
-    String value(String key) => attributes[key]?.toString() ?? '';
-
-    return pw.Inseparable(
-      child: pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 6),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(
-              '$label: ${identity['displayName'] ?? 'Chưa rõ'}',
-              style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-            ),
-            if (value('dateOfBirth').isNotEmpty)
-              pw.Text('Ngày sinh: ${value('dateOfBirth')}'),
-            if ((identity['documentNumberMasked']?.toString() ??
-                    value('documentNumber'))
-                .isNotEmpty)
-              pw.Text(
-                '${switch (value('documentType')) {
-                  'can-cuoc' => 'Số căn cước',
-                  'ho-chieu' => 'Số hộ chiếu',
-                  _ => 'Số CCCD',
-                }}: ${identity['documentNumberMasked'] ?? value('documentNumber')}',
-              ),
-            if (value('issuedDate').isNotEmpty || value('issuedBy').isNotEmpty)
-              pw.Text(
-                'Cấp ngày: ${value('issuedDate')} · Nơi cấp: ${value('issuedBy')}',
-              ),
-            if (value('permanentAddress').isNotEmpty)
-              pw.Text('Thường trú: ${value('permanentAddress')}'),
-            if (value('currentAddress').isNotEmpty)
-              pw.Text('Nơi ở hiện tại: ${value('currentAddress')}'),
-            pw.Text(
-              'Loại thông tin: ${_assuranceText(identity)}',
-              style: const pw.TextStyle(fontSize: 9),
-            ),
-            pw.Text(
-              'Mã cam kết danh tính: ${identity['identityCommitment'] ?? ''}',
-              style: const pw.TextStyle(fontSize: 8),
-            ),
-            pw.Text('Ký lúc: ${at.toUtc().toIso8601String()}'),
-          ],
-        ),
-      ),
-    );
-  }
 
   static String _assuranceText(Map<String, dynamic> identity) {
     try {
@@ -530,4 +993,33 @@ class ArtifactService {
     }
     return false;
   }
+}
+
+
+Future<Map<String, Object?>> _buildBundleTask(Map<String, Object?> args) async {
+  final bundle = await ArtifactService(
+    const HashService(),
+    fonts: PdfFonts(
+      regularBytes: args['regular'] as Uint8List,
+      boldBytes: args['bold'] as Uint8List,
+    ),
+  ).build(
+    SigningSession.fromJson(
+      Map<String, dynamic>.from(args['session'] as Map),
+    ),
+  );
+  return {
+    'pdf': bundle.pdf,
+    'zip': bundle.zip,
+    'evidence': bundle.evidence.toJson(),
+  };
+}
+
+Map<String, Object?> _restoreBundleTask(Uint8List bytes) {
+  final bundle = ArtifactService(const HashService()).restoreBundle(bytes);
+  return {
+    'pdf': bundle.pdf,
+    'zip': bundle.zip,
+    'evidence': bundle.evidence.toJson(),
+  };
 }

@@ -271,7 +271,10 @@ class DocumentReaderParser {
     final issuingCountry = line1.substring(2, 5).replaceAll('<', '');
     final docNumRaw = line1.substring(5, 14);
     final docNumCd = line1[14];
-    final opt1 = line1.substring(15, 30).replaceAll('<', '');
+    // Optional data field (positions 16-30) holds the full 12-digit CCCD
+    // number followed by filler and an optional-data check digit at the end.
+    // Exclude that last check digit, otherwise the 12-digit match fails.
+    final optField = line1.substring(15, 29);
 
     final dobRaw = line2.substring(0, 6);
     final dobCd = line2[6];
@@ -296,11 +299,13 @@ class DocumentReaderParser {
       );
     }
 
-    // Vietnamese CCCD TD1 puts the 12-digit personal ID in optional data (opt1)
-    // when available, or 9-digit doc number + 3 digits in opt1.
+    // Vietnamese CCCD TD1 puts the full 12-digit personal ID in optional data
+    // when available. The MRZ document-number field only holds its last 9
+    // digits, which is what BAC needs; the contract must show the full number.
     var docNumber = docNumRaw.replaceAll('<', '');
-    if (RegExp(r'^\d{12}$').hasMatch(opt1)) {
-      docNumber = opt1;
+    final optMatch = RegExp(r'\d{12}').firstMatch(optField);
+    if (optMatch != null && optMatch.group(0)!.endsWith(docNumRaw)) {
+      docNumber = optMatch.group(0)!;
     }
 
     final fullName = _parseMrzName(line3);

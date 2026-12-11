@@ -14,17 +14,19 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('loads bundled ICAO PKD CSCA Master List with Vietnam ePassport CSCA',
-      () async {
-    final store = await CscaTrustStoreLoader.load();
-    expect(store.certificates.length, greaterThanOrEqualTo(900));
-    expect(store.countries.length, greaterThanOrEqualTo(100));
-    expect(store.hasVietnamEPassportCsca, isTrue);
-    expect(
-      store.vietnamCertificates.first.subjectDn,
-      contains('CSCA ePassport Vietnam'),
-    );
-  });
+  test(
+    'loads bundled ICAO PKD CSCA Master List with Vietnam ePassport CSCA',
+    () async {
+      final store = await CscaTrustStoreLoader.load();
+      expect(store.certificates.length, greaterThanOrEqualTo(900));
+      expect(store.countries.length, greaterThanOrEqualTo(100));
+      expect(store.hasVietnamEPassportCsca, isTrue);
+      expect(
+        store.vietnamCertificates.first.subjectDn,
+        contains('CSCA ePassport Vietnam'),
+      );
+    },
+  );
 
   test('parses UN CSCA Master List .ml file when present at repo root', () {
     final mlFile = File('../ICAO_ML_20261013112327.ml');
@@ -50,10 +52,7 @@ void main() {
     expect(cccd.dateOfBirth, '01/01/1990');
     expect(cccd.issuedDate, '15/05/2021');
     expect(cccd.issuedBy, 'Cục Cảnh sát QLHC về TTXH');
-    expect(
-      cccd.permanentAddress,
-      'So 1 Trang Tien, Hoan Kiem, Ha Noi',
-    );
+    expect(cccd.permanentAddress, 'So 1 Trang Tien, Hoan Kiem, Ha Noi');
 
     final canCuoc = DocumentReaderParser.parseAuto(
       '001099012345||Tran Thi Binh|02021995|Nữ|Quan 1, TP Ho Chi Minh|10082024',
@@ -101,13 +100,33 @@ void main() {
     expect(parsed.issuedBy, 'Cục Cảnh sát QLHC về TTXH');
   });
 
+  test(
+    'keeps the full 12-digit CCCD number when optional data has a check digit',
+    () {
+      const l1 = 'I<VNM0990123459001099012345<<0';
+      const l2 = '9001011M3101012VNM<<<<<<<<<<<2';
+      const l3 = 'NGUYEN<<VAN<AN<<<<<<<<<<<<<<<<';
+      final parsed = DocumentReaderParser.parseMrz(
+        '$l1\n$l2\n$l3',
+        now: DateTime(2026, 12, 9),
+      );
+      expect(parsed.documentNumber, '001099012345');
+      expect(parsed.mrzBacKey, '099012345990010113101012');
+    },
+  );
+
   test('extracts MRZ from EF.DG1 TLV and parses chip JSON', () {
     const mrz88 =
         'P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<'
         'L898902C36UTO7408122F1204159ZE184226B<<<<<10';
     final mrzBytes = ascii.encode(mrz88);
     // Tag 5F 1F, length 58 (88)
-    final inner = Uint8List.fromList([0x5F, 0x1F, mrzBytes.length, ...mrzBytes]);
+    final inner = Uint8List.fromList([
+      0x5F,
+      0x1F,
+      mrzBytes.length,
+      ...mrzBytes,
+    ]);
     // Tag 61, length 5B (91)
     final dg1 = Uint8List.fromList([0x61, inner.length, ...inner]);
 
@@ -151,8 +170,9 @@ void main() {
     expect(profile.documentLabel, 'Hộ chiếu (Passport)');
   });
 
-  testWidgets('IdentityForm autofills fields from CCCD QR modal',
-      (tester) async {
+  testWidgets('IdentityForm autofills fields from CCCD QR modal', (
+    tester,
+  ) async {
     IdentityProfile? confirmed;
     await tester.pumpWidget(
       MaterialApp(
@@ -185,60 +205,57 @@ void main() {
     expect(find.text('001090012345'), findsOneWidget);
     expect(find.text('01/01/1990'), findsOneWidget);
     expect(find.text('15/05/2021'), findsOneWidget);
-    expect(
-      find.text('So 1 Trang Tien, Hoan Kiem, Ha Noi'),
-      findsOneWidget,
-    );
+    expect(find.text('So 1 Trang Tien, Hoan Kiem, Ha Noi'), findsOneWidget);
     expect(confirmed, isNull);
   });
 
-  test('extractMrzFromOcrText parses noisy TD3 Passport OCR and builds BAC key', () {
-    const noisyOcr = '''
+  test(
+    'extractMrzFromOcrText parses noisy TD3 Passport OCR and builds BAC key',
+    () {
+      const noisyOcr = '''
 PASSPORT / HO CHIEU
 P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<
 L898902C36UTO7408122F1204159ZE184226B<<<<<10
 ''';
-    final parsed = DocumentReaderParser.extractMrzFromOcrText(
-      noisyOcr,
-      now: DateTime(2026, 12, 10),
-    );
-    expect(parsed.checkDigitsValid, isTrue);
-    expect(parsed.documentNumber, 'L898902C3');
-    expect(parsed.mrzBacKey, 'L898902C3674081221204159');
+      final parsed = DocumentReaderParser.extractMrzFromOcrText(
+        noisyOcr,
+        now: DateTime(2026, 12, 10),
+      );
+      expect(parsed.checkDigitsValid, isTrue);
+      expect(parsed.documentNumber, 'L898902C3');
+      expect(parsed.mrzBacKey, 'L898902C3674081221204159');
 
-    final builtPassport = DocumentReaderParser.buildBacKey(
-      documentNumber: 'L898902C3',
-      birthDate: DateTime(1974, 8, 12),
-      expiryDate: DateTime(2012, 4, 15),
-    );
-    expect(builtPassport, parsed.mrzBacKey);
+      final builtPassport = DocumentReaderParser.buildBacKey(
+        documentNumber: 'L898902C3',
+        birthDate: DateTime(1974, 8, 12),
+        expiryDate: DateTime(2012, 4, 15),
+      );
+      expect(builtPassport, parsed.mrzBacKey);
 
-    final builtCccd = DocumentReaderParser.buildBacKey(
-      documentNumber: '001099012345',
-      birthDate: DateTime(1990, 1, 1),
-      expiryDate: DateTime(2031, 1, 1),
-    );
-    expect(builtCccd, '099012345990010113101012');
-  });
+      final builtCccd = DocumentReaderParser.buildBacKey(
+        documentNumber: '001099012345',
+        birthDate: DateTime(1990, 1, 1),
+        expiryDate: DateTime(2031, 1, 1),
+      );
+      expect(builtCccd, '099012345990010113101012');
+    },
+  );
 
-  test(
-    'extractMrzFromOcrText recovers TD1 CCCD from noisy OCR with truncated line 3 and O/0 B/8 confusions',
-    () {
-      const noisyTd1 = '''
+  test('extractMrzFromOcrText recovers TD1 CCCD from noisy OCR with truncated line 3 and O/0 B/8 confusions', () {
+    const noisyTd1 = '''
 CAN CUOC CONG DAN
 1<VNM099O123459OO1O99O12345«««
 9OO1O11M31O1O12VNM<<<O
 NGUYEN<<VAN<AN
 ''';
-      final parsed = DocumentReaderParser.extractMrzFromOcrText(
-        noisyTd1,
-        now: DateTime(2026, 12, 9),
-      );
-      expect(parsed.sourceKind, DocumentAutofillSource.mrzCccd);
-      expect(parsed.documentNumber, '001099012345');
-      expect(parsed.fullName, 'NGUYEN VAN AN');
-      expect(parsed.mrzBacKey, '099012345990010113101012');
-      expect(parsed.checkDigitsValid, isTrue);
-    },
-  );
+    final parsed = DocumentReaderParser.extractMrzFromOcrText(
+      noisyTd1,
+      now: DateTime(2026, 12, 9),
+    );
+    expect(parsed.sourceKind, DocumentAutofillSource.mrzCccd);
+    expect(parsed.documentNumber, '001099012345');
+    expect(parsed.fullName, 'NGUYEN VAN AN');
+    expect(parsed.mrzBacKey, '099012345990010113101012');
+    expect(parsed.checkDigitsValid, isTrue);
+  });
 }

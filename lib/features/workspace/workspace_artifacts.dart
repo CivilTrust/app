@@ -26,8 +26,10 @@ class WorkspaceArtifacts {
     Map<String, dynamic> archive,
   ) async {
     final bytes = base64UrlDecodeNoPadding(archive['zip'] as String);
-    final bundle = artifacts.restoreBundle(Uint8List.fromList(bytes));
-    await workspace.validator.validate(
+    final bundle = await artifacts.restoreBundleInBackground(
+      Uint8List.fromList(bytes),
+    );
+    await workspace.validator.validateInBackground(
       bundle.evidence.session,
       requirePartyB: true,
     );
@@ -92,13 +94,16 @@ class WorkspaceArtifacts {
     if (current.state != AgreementState.paymentConfirmed) {
       throw StateError('A chưa xác nhận nhận tiền.');
     }
-    await workspace.validator.validate(current, requirePartyB: true);
+    await workspace.validator.validateInBackground(
+      current,
+      requirePartyB: true,
+    );
     final cachedArchive = record['archive'] as Map?;
     final hasConfirmedArchive =
         cachedArchive != null &&
         cachedArchive['archiveState'] == AgreementState.paymentConfirmed.name;
     var bundle = !hasConfirmedArchive
-        ? await artifacts.build(current)
+        ? await artifacts.buildInBackground(current)
         : await local(id);
     // This write completes BEFORE notary or remote finalization. Never regenerate
     // PDF bytes after a network error once the original exists in the vault.
@@ -171,11 +176,14 @@ class WorkspaceArtifacts {
         current.state != AgreementState.paymentDisputed) {
       throw StateError('Chỉ dùng khi đang chờ A xác nhận hoặc đang đối soát.');
     }
-    await workspace.validator.validate(current, requirePartyB: true);
+    await workspace.validator.validateInBackground(
+      current,
+      requirePartyB: true,
+    );
     var bundle = WorkflowRules.isPayerProposal(current.draft)
         ? await savePayerStage(id)
         : (record['archive'] == null
-              ? await artifacts.build(current)
+              ? await artifacts.buildInBackground(current)
               : await local(id));
     var archive = {
       ..._archive(
@@ -234,7 +242,10 @@ class WorkspaceArtifacts {
         current.partyB == null) {
       throw StateError('Chưa đủ hai chữ ký.');
     }
-    await workspace.validator.validate(current, requirePartyB: true);
+    await workspace.validator.validateInBackground(
+      current,
+      requirePartyB: true,
+    );
     ArtifactBundle original;
     if (record['signedArchive'] != null) {
       original = await _checked(
@@ -254,7 +265,7 @@ class WorkspaceArtifacts {
           'Chờ B lưu bản PDF nguyên gốc; không tạo bản PDF khác trên thiết bị A.',
         );
       }
-      original = await artifacts.build(signedSnapshot(current));
+      original = await artifacts.buildInBackground(signedSnapshot(current));
     }
     final base = _archive(
       original,

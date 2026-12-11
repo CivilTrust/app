@@ -59,10 +59,99 @@ class WorkspaceService {
     await vault.put(id, {...local, 'identityProfile': profile.toJson()});
   }
 
+  /// MRZ-derived BAC key captured when this device scanned the document for
+  /// this agreement. Kept inside the encrypted vault record so retrying or
+  /// signing later only needs a chip tap, never another document scan.
+  String? bacKeyOf(Map<String, dynamic> record) {
+    final raw = record['identityBacKey'];
+    return raw is String && raw.trim().isNotEmpty ? raw.trim() : null;
+  }
+
+  static const identityBlobId = 'identity:self';
+
+  /// Person already verified on this device, shared across agreements.
+  IdentityEvidence? globalIdentity() {
+    final raw = vault.records
+        .where((r) => r['localId'] == identityBlobId)
+        .firstOrNull?['evidence'];
+    if (raw is! Map) return null;
+    try {
+      return IdentityEvidence.fromJson(Map<String, dynamic>.from(raw));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveGlobalIdentity(IdentityEvidence evidence) async {
+    await vault.put(identityBlobId, {
+      'localId': identityBlobId,
+      'kind': 'identity',
+      'savedAt': DateTime.now().toUtc().toIso8601String(),
+      'evidence': evidence.toJson(),
+    });
+  }
+
+  /// Identity already captured for this record (creation scan or the last
+  /// successful signing scan). Reused so the same person never scans twice.
+  IdentityEvidence? storedIdentityOf(Map<String, dynamic> record) {
+    final raw = record['identityEvidence'];
+    if (raw is! Map) return null;
+    try {
+      return IdentityEvidence.fromJson(Map<String, dynamic>.from(raw));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Reuses saved evidence. If its local challenge expired, rebind it to a
+  /// fresh challenge and keep passive chip proof (DG1/SOD); the old Active
+  /// Auth signature is dropped so offline verification stays truthful.
+  static IdentityEvidence reusableIdentity(
+    IdentityEvidence source, {
+    required String ceremonyId,
+    required String role,
+  }) {
+    final now = DateTime.now().toUtc();
+    final binding = source.context;
+    if (binding != null && binding.isValidAt(now)) return source;
+    final proof = source.proof == null
+        ? null
+        : (Map<String, dynamic>.from(source.proof!)
+            ..remove('dg15')
+            ..remove('aaChallengeHex')
+            ..remove('aaSignature'));
+    final chip = source.assurance == IdentityAssurance.chipAuthenticated;
+    return IdentityEvidence(
+      source: source.source,
+      displayName: source.displayName,
+      documentNumberMasked: source.documentNumberMasked,
+      readAt: now,
+      chipAuthentication: chip
+          ? 'passive-auth-verified'
+          : source.chipAuthentication,
+      identityCommitment: source.identityCommitment,
+      attributes: source.attributes,
+      schemaVersion: source.schemaVersion,
+      assurance: chip ? IdentityAssurance.dataAuthenticated : source.assurance,
+      context: IdentityContext.create(ceremonyId: ceremonyId, role: role),
+      verifierId: source.verifierId,
+      policyVersion: source.policyVersion,
+      proof: proof,
+    );
+  }
+
+  Future<void> saveBacKey(String id, String? key) async {
+    final value = (key ?? '').trim();
+    if (value.isEmpty) return;
+    await vault.put(id, {...record(id), 'identityBacKey': value});
+  }
+
   Future<Map<String, dynamic>> create(
     AgreementDraft draft, {
     String? formId,
     IdentityProfile? identityProfile,
+    String? bacKey,
+    IdentityEvidence? creatorIdentity,
   }) async {
     if (!vault.unlocked) throw StateError('Mở kho trước khi tạo phiên.');
     if (formId != null) {
@@ -93,6 +182,8 @@ class WorkspaceService {
       'endpoint': repository.baseUrl,
       'sourceFormId': ?formId,
       if (identityProfile != null) 'identityProfile': identityProfile.toJson(),
+      if ((bacKey ?? '').trim().isNotEmpty) 'identityBacKey': bacKey!.trim(),
+      if (creatorIdentity != null) 'identityEvidence': creatorIdentity.toJson(),
       if (WorkflowRules.isPayerProposal(draft))
         'proposalTermsHash': proposalTermsDigest(draft),
     };
@@ -129,7 +220,7 @@ class WorkspaceService {
       'actionSeed': base64UrlNoPadding(key.seed),
     };
     final snapshot = await repository.read(candidate);
-    await validator.validate(snapshot.session);
+    await validator.validateInBackground(snapshot.session);
     final id = '${invitation.sessionId}:${snapshot.role.name}';
     final existing = vault.records.where((r) => r['localId'] == id).firstOrNull;
     if (existing != null) return sync(id);
@@ -202,7 +293,7 @@ class WorkspaceService {
     final local = record(id);
     _checkEndpoint(local);
     final snapshot = await repository.read(local);
-    await validator.validate(snapshot.session);
+    await validator.validateInBackground(snapshot.session);
     if (snapshot.version < (local['version'] as int) ||
         snapshot.role.name != local['role']) {
       throw const FormatException(
@@ -244,7 +335,7 @@ class WorkspaceService {
     }
     final local = record(id);
     final snapshot = await repository.read(local);
-    await validator.validate(snapshot.session);
+    await validator.validateInBackground(snapshot.session);
     final cached = session(local);
     if (snapshot.version < (local['version'] as int) ||
         snapshot.role.name != local['role'] ||
@@ -281,6 +372,7 @@ class WorkspaceService {
     List<int>? attachment,
     String? responseNote,
     IdentityEvidence? recipientEvidence,
+    IdentityEvidence? signerEvidence,
   }) async {
     final local = record(id);
     _checkEndpoint(local);
@@ -407,26 +499,50 @@ class WorkspaceService {
         ),
       );
     }
-    await validator.validate(current);
+    await validator.validateInBackground(current);
     PartySignature? signature;
+    IdentityEvidence? signedIdentity;
     if (action == WorkflowAction.sign) {
       if (!consent || identityService == null) {
         throw StateError(
           'Cần xác nhận thông tin cá nhân và đồng ý ký đúng nội dung đang hiển thị.',
         );
       }
-      final identity = await identityService.identify(
-        context: IdentityContext.create(
-          ceremonyId: current.draft.fields['identityCeremonyId']!,
-          role: role.name,
-        ),
-        consent: consent,
-        profile: identityProfileOf(local),
-      );
+      final ceremonyId = current.draft.fields['identityCeremonyId']!;
+      IdentityEvidence? already;
+      for (final candidate in [
+        identityService.lastEvidence,
+        storedIdentityOf(local),
+        globalIdentity(),
+      ]) {
+        if (candidate != null &&
+            candidate.acceptedForSigning &&
+            candidate.context?.role == role.name &&
+            candidate.context?.ceremonyId == ceremonyId) {
+          already = reusableIdentity(
+            candidate,
+            ceremonyId: ceremonyId,
+            role: role.name,
+          );
+          break;
+        }
+      }
+      final identity =
+          signerEvidence ??
+          already ??
+          await identityService.identify(
+            context: IdentityContext.create(
+              ceremonyId: ceremonyId,
+              role: role.name,
+            ),
+            consent: consent,
+            profile: identityProfileOf(local),
+          );
       final ageError = const AgreementValidator().signerAgeError(
         identity.attributes['dateOfBirth']?.toString(),
       );
       if (ageError != null) throw StateError(ageError);
+      signedIdentity = identity;
       final json = Map<String, dynamic>.from(identity.toJson());
       json['attributes'] = {
         ...identity.attributes,
@@ -441,7 +557,13 @@ class WorkspaceService {
           'Bên A và Bên B không thể sử dụng cùng một CCCD / Hộ chiếu.',
         );
       }
+      // Compare against the identity actually stored at creation. Records
+      // created before the identity was persisted have no stored evidence, so
+      // the freshly verified identity is accepted instead of blocking signing
+      // forever on an unrecoverable random commitment salt.
+      final storedCreator = storedIdentityOf(local);
       if (role == WorkflowRules.creator(current.draft) &&
+          storedCreator != null &&
           current.draft.fields['creatorIdentityCommitment'] !=
               identity.identityCommitment) {
         throw const FormatException(
@@ -502,8 +624,19 @@ class WorkspaceService {
             }
           : null,
     );
-    await validator.validate(next);
+    await validator.validateInBackground(next);
     await _mutate(local, next, action.name);
+    final capturedBac = identityService?.bacKey;
+    if (capturedBac != null && capturedBac.isNotEmpty) {
+      await saveBacKey(id, capturedBac);
+    }
+    if (signedIdentity != null) {
+      await vault.put(id, {
+        ...record(id),
+        'identityEvidence': signedIdentity.toJson(),
+      });
+      await saveGlobalIdentity(signedIdentity);
+    }
     if (action == WorkflowAction.reportTransfer &&
         record(id)['transferReportedAt'] == null) {
       await vault.put(id, {

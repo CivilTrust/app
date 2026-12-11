@@ -90,11 +90,24 @@ RecordSummary? summarizeRecord(
 
 /// Visible contract records (not profiles or submitted drafts), most urgent
 /// first. `null` entries are records that could not be read.
+final _listCache = Expando<_SummaryCache>('recordSummaries');
+
+class _SummaryCache {
+  _SummaryCache(this.revision, this.items);
+  final int revision;
+  final List<({Map<String, dynamic> record, RecordSummary? summary})> items;
+}
+
+/// Parsing every session on every rebuild made the home/list pages stall while
+/// any vault write triggered a rebuild. The view is memoised per vault
+/// revision, which changes on every successful save.
 List<({Map<String, dynamic> record, RecordSummary? summary})> listRecords(
   WorkspaceService service,
 ) {
   final vault = service.vault;
   if (!vault.unlocked) return const [];
+  final cached = _listCache[service];
+  if (cached != null && cached.revision == vault.revision) return cached.items;
   final items = [
     for (final record in vault.records)
       if (record['submittedSession'] == null && record['kind'] != 'profile')
@@ -107,22 +120,39 @@ List<({Map<String, dynamic> record, RecordSummary? summary})> listRecords(
         rank(a.summary?.overview.bucket)
             .compareTo(rank(b.summary?.overview.bucket)),
   );
+  _listCache[service] = _SummaryCache(vault.revision, items);
   return items;
 }
 
 /// Name saved with the self-declared profile, for the home greeting.
+final _nameCache = Expando<_NameCache>('givenName');
+
+class _NameCache {
+  _NameCache(this.revision, this.value);
+  final int revision;
+  final String? value;
+}
+
 String? savedGivenName(WorkspaceService service) {
-  if (!service.vault.unlocked) return null;
-  for (final record in service.vault.records) {
+  final vault = service.vault;
+  if (!vault.unlocked) return null;
+  final cached = _nameCache[service];
+  if (cached != null && cached.revision == vault.revision) return cached.value;
+  for (final record in vault.records) {
     if (record['kind'] != 'profile' || record['profile'] is! Map) continue;
     try {
       final profile = IdentityProfile.fromJson(
         Map<String, dynamic>.from(record['profile'] as Map),
       );
       final parts = profile.fullName.trim().split(RegExp(r'\s+'));
-      if (parts.isEmpty || parts.last.isEmpty) return null;
+      if (parts.isEmpty || parts.last.isEmpty) {
+        _nameCache[service] = _NameCache(vault.revision, null);
+        return null;
+      }
       final last = parts.last.toLowerCase();
-      return last[0].toUpperCase() + last.substring(1);
+      final name = last[0].toUpperCase() + last.substring(1);
+      _nameCache[service] = _NameCache(vault.revision, name);
+      return name;
     } catch (_) {
       return null;
     }

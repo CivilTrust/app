@@ -134,7 +134,7 @@ class WorkspaceWatcher extends ChangeNotifier {
             if (snapshot.version <= stored) _updated.remove(id);
             continue;
           }
-          await service.validator.validate(snapshot.session);
+          await service.validator.validateInBackground(snapshot.session);
           _seen[id] = snapshot.version;
           _updated.add(id);
           final overview = overviewOf({

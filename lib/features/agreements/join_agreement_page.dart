@@ -133,7 +133,7 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
     await SessionValidator(
       const HashService(),
       MockPartySigner(),
-    ).validate(snapshot.value);
+    ).validateInBackground(snapshot.value);
     capability = opened;
     session = snapshot.value;
     identityB = null;
@@ -225,7 +225,7 @@ class _JoinAgreementPageState extends State<JoinAgreementPage>
     await SessionValidator(
       const HashService(),
       MockPartySigner(),
-    ).validate(snapshot.value, requirePartyB: true);
+    ).validateInBackground(snapshot.value, requirePartyB: true);
     session = snapshot.value;
     version = snapshot.version;
     expiresAt = snapshot.expiresAt;

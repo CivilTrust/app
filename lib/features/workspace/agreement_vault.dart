@@ -11,6 +11,19 @@ import 'vault_kdf.dart';
 import 'vault_storage.dart';
 import 'workflow_event.dart';
 
+/// Encrypts the vault payload on a background isolate (canonical JSON +
+/// UTF-8 encoding included).
+Future<Map<String, Object?>> _encryptVault(Map<String, Object?> args) async {
+  final box = await SessionCipher().encrypt(
+    {
+      'revision': args['revision'] as int,
+      'records': args['records'] as Map<String, dynamic>,
+    },
+    (args['key'] as List).cast<int>(),
+  );
+  return box.toJson();
+}
+
 class AgreementVault extends ChangeNotifier {
   AgreementVault(this.storage);
   final VaultStorage storage;
@@ -35,6 +48,9 @@ class AgreementVault extends ChangeNotifier {
 
   bool get unlocked => _key != null;
 
+  /// Bumped on every successful save; lets callers memoise derived views.
+  int get revision => _revision;
+
   /// Read-only snapshot of every record. Decoded once per revision; callers
   /// must not mutate the returned maps (use [recordById] for a private copy).
   List<Map<String, dynamic>> get records {
@@ -43,7 +59,7 @@ class AgreementVault extends ChangeNotifier {
     _viewSource = _records;
     return _view = List.unmodifiable([
       for (final record in _records.values)
-        jsonDecode(jsonEncode(record)) as Map<String, dynamic>,
+        deepCopyJson(record) as Map<String, dynamic>,
     ]);
   }
 
@@ -51,7 +67,7 @@ class AgreementVault extends ChangeNotifier {
   Map<String, dynamic>? recordById(String id) {
     final record = _records[id];
     if (record == null) return null;
-    return jsonDecode(jsonEncode(record)) as Map<String, dynamic>;
+    return deepCopyJson(record) as Map<String, dynamic>;
   }
 
   Future<bool> get exists async => await storage.read() != null;
@@ -181,10 +197,14 @@ class AgreementVault extends ChangeNotifier {
     final key = _key;
     if (key == null) throw StateError('Hãy mở khóa kho trước.');
     final expected = _revision;
-    final box = await _cipher.encrypt({
+    // Canonical JSON + UTF-8 of the whole vault is the expensive part of a
+    // save; keeping it on the UI isolate stalled every autosave once the vault
+    // held a few MB of evidence archives.
+    final box = await compute(_encryptVault, <String, Object?>{
       'revision': expected + 1,
       'records': next,
-    }, key);
+      'key': key,
+    });
     if (!identical(key, _key)) {
       throw StateError('Kho đã khóa; chưa lưu thay đổi.');
     }
@@ -193,7 +213,7 @@ class AgreementVault extends ChangeNotifier {
       'kdf': _kdf.toJson(),
       'salt': _salt,
       'revision': expected + 1,
-      'box': box.toJson(),
+      'box': box,
     });
     if (payload.length > maxBytes) {
       throw StateError(
@@ -213,7 +233,7 @@ class AgreementVault extends ChangeNotifier {
       if (requestedKey == null || !identical(requestedKey, _key)) {
         throw StateError('Kho đã khóa/đổi phiên mở; thay đổi chưa được lưu.');
       }
-      await _save({..._records, id: jsonDecode(jsonEncode(record))});
+      await _save({..._records, id: deepCopyJson(record)});
     });
     _queue = done.catchError((_) {});
     return done;

@@ -180,12 +180,12 @@ void main() {
     await chooseTemplate(tester, 'Vay tiền');
     await tester.drag(find.byType(ListView).first, const Offset(0, 1000));
     await tester.pumpAndSettle();
-    expect(find.text('Xác minh Bên A · Bên vay'), findsOneWidget);
+    expect(find.text('Xác minh Bên A · Bên cho vay'), findsOneWidget);
     tester.view.physicalSize = const Size(1280, 800);
     await tester.pumpAndSettle();
     expect(find.byType(NavigationRail), findsOneWidget);
     // Still on the identity step, not reset to the template chooser.
-    expect(find.text('Xác minh Bên A · Bên vay'), findsOneWidget);
+    expect(find.text('Xác minh Bên A · Bên cho vay'), findsOneWidget);
     expect(find.text('Tạo hợp đồng mới'), findsNothing);
   });
 

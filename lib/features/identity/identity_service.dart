@@ -108,6 +108,12 @@ class IdentityService {
     }
   }
 
+  IdentityEvidence? _lastEvidence;
+
+  /// Identity captured in this session (MRZ + chip or self-declared). Used to
+  /// sign without scanning a second time when the same person already verified.
+  IdentityEvidence? get lastEvidence => _lastEvidence;
+
   /// The MRZ-derived BAC key, or null if the document has not been scanned
   /// in this session. Persisted with the encrypted record so later signing
   /// steps only need a chip tap, not another document scan.
@@ -216,7 +222,9 @@ class IdentityService {
           code: IdentityErrorCode.expired,
         );
       }
-      return _selfDeclared(profile, context);
+      final evidence = _selfDeclared(profile, context);
+      _lastEvidence = evidence;
+      return evidence;
     }
     if (_disposed) {
       throw const IdentityReaderException(
@@ -281,6 +289,7 @@ class IdentityService {
                   code: IdentityErrorCode.authenticationFailed,
                 );
               }
+              _lastEvidence = evidence;
               return evidence;
             }
             final evidence = await reader.read(role: context.role);
@@ -293,7 +302,7 @@ class IdentityService {
                 code: IdentityErrorCode.authenticationFailed,
               );
             }
-            return IdentityEvidence(
+            final mockEvidence = IdentityEvidence(
               source: 'mock',
               displayName: evidence.displayName,
               documentNumberMasked: evidence.documentNumberMasked,
@@ -307,6 +316,8 @@ class IdentityService {
               verifierId: 'mock-only',
               policyVersion: 'mock-v2',
             );
+            _lastEvidence = mockEvidence;
+            return mockEvidence;
           }().whenComplete(() {
             _busy = false;
           });

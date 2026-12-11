@@ -27,6 +27,26 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        ndk {
+            // Release demo target is the arm64 phone; do not package the
+            // x86/x86_64/armeabi copies of Tesseract, Leptonica and Rust libs.
+            abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Compress native libs in the APK (~40% smaller) at the cost of
+            // extracting them on install.
+            useLegacyPackaging = true
+            // The demo phone is arm64; Flutter's target-platform flag does not
+            // strip plugin AAR/Rust libs for other ABIs, so do it explicitly.
+            excludes += listOf(
+                "lib/armeabi-v7a/**",
+                "lib/x86/**",
+                "lib/x86_64/**",
+            )
+        }
     }
 
     buildTypes {
@@ -34,6 +54,11 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            ndk {
+                debugSymbolLevel = "none"
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

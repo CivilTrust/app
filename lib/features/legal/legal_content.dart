@@ -204,8 +204,8 @@ const faqItems = [
   ),
   FaqItem(
     'Ai chuyển tiền cho ai?',
-    'Bên B chuyển cho Bên A: bên đặt cọc chuyển cho bên nhận cọc, bên cho vay '
-        'giải ngân cho bên vay, bên thuê chuyển kỳ đầu cho bên cho thuê, hoặc '
+    'Bên B chuyển cho Bên A: bên đặt cọc chuyển cho bên nhận cọc, bên vay '
+        'hoàn trả cho bên cho vay, bên thuê chuyển kỳ đầu cho bên cho thuê, hoặc '
         'bên thanh toán tất toán chuyển cho bên nhận. Ứng dụng tạo VietQR với '
         'đúng số tiền và nội dung chuyển khoản.',
   ),

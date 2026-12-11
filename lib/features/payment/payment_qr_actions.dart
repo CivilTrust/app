@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:file_saver/file_saver.dart';
+import '../../ui/save_bytes.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -53,11 +53,10 @@ class PaymentQrActions {
   }
 
   Future<void> save(Uint8List png, String fileBase) async {
-    await FileSaver.instance.saveFile(
-      name: fileBase,
+    await saveBytes(
+      fileName: '$fileBase.png',
       bytes: png,
-      fileExtension: 'png',
-      mimeType: MimeType.png,
+      mimeType: 'image/png',
     );
   }
 

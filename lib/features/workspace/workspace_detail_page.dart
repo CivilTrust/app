@@ -2,7 +2,6 @@ import '../agreements/agreement_validator.dart';
 import '../artifacts/protected_bundle.dart';
 import '../../ui/form_fields.dart';
 
-import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
@@ -25,8 +24,11 @@ import '../sessions/invite_url.dart';
 import 'workflow_rules.dart';
 import 'workspace_overview.dart';
 import '../identity/identity_verify_card.dart';
+import '../identity/mrz_ocr_service.dart';
+import '../identity/mrz_scan_outcome.dart';
 import 'contract_reader_page.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/save_bytes.dart';
 import '../../ui/notifier.dart';
 import '../../ui/components.dart';
 
@@ -224,7 +226,10 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
     }
   }
 
-  Future<void> act(WorkflowAction action) => run(() async {
+  Future<void> act(
+    WorkflowAction action, {
+    IdentityEvidence? signerEvidence,
+  }) => run(() async {
     final before = record['version'];
     final bankValues = {
       for (final e in bank.entries) e.key: e.value.text.trim(),
@@ -251,6 +256,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
       attachment: attachment,
       responseNote: feedback.text,
       recipientEvidence: recipientPreview,
+      signerEvidence: signerEvidence,
     );
     reviewed = false;
     recipientPreview = null;
@@ -670,19 +676,15 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
           onTap: busy
               ? null
               : () => run(() async {
-                  await FileSaver.instance.saveFile(
-                    name: 'civiltrust-transfer',
+                  final extension = mime == 'application/pdf'
+                      ? 'pdf'
+                      : mime == 'image/png'
+                      ? 'png'
+                      : 'jpg';
+                  await saveBytes(
+                    fileName: 'civiltrust-transfer.$extension',
                     bytes: bytes,
-                    fileExtension: mime == 'application/pdf'
-                        ? 'pdf'
-                        : mime == 'image/png'
-                        ? 'png'
-                        : 'jpg',
-                    mimeType: mime == 'application/pdf'
-                        ? MimeType.pdf
-                        : mime == 'image/png'
-                        ? MimeType.png
-                        : MimeType.jpeg,
+                    mimeType: mime,
                   );
                 }),
         ),
@@ -723,7 +725,17 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
 
   /// S11 · Xác nhận ký hợp đồng.
   Future<void> signSheet(PartyRole role) async {
-    var agreed = reviewed, scan = consent;
+    final ceremonyId = session.draft.fields['identityCeremonyId'];
+    bool usable(IdentityEvidence? e) =>
+        e != null &&
+        e.acceptedForSigning &&
+        e.context?.role == role.name &&
+        e.context?.ceremonyId == ceremonyId;
+    final canReuse =
+        usable(identity.lastEvidence) ||
+        usable(widget.service.storedIdentityOf(record)) ||
+        usable(widget.service.globalIdentity());
+    var agreed = reviewed, scan = consent || canReuse;
     final payer = WorkflowRules.isPayerProposal(session.draft);
     final ok = await showActionSheet(
       context,
@@ -763,43 +775,85 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                   : 'Tôi đã đọc hết hợp đồng, thông tin nhận tiền và đồng ý với các điều khoản.',
             ),
           ),
-          CheckboxListTile(
-            value: scan,
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            onChanged: (v) {
-              scan = v ?? false;
-              refresh();
-            },
-            secondary: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: AppPalette.of(sheet).signalTint,
-                borderRadius: AppRadius.medium,
+          if (canReuse)
+            const InfoNote(
+              'Danh tính đã xác thực trước đó được dùng để ký. Bạn không phải quét lại CCCD / hộ chiếu.',
+            )
+          else
+            CheckboxListTile(
+              value: scan,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              onChanged: (v) {
+                scan = v ?? false;
+                refresh();
+              },
+              secondary: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppPalette.of(sheet).signalTint,
+                  borderRadius: AppRadius.medium,
+                ),
+                child: const Icon(Icons.nfc, size: 20),
               ),
-              child: const Icon(Icons.nfc, size: 20),
+              title: Text(
+                identity.isMock
+                    ? 'Đồng ý quét danh tính mô phỏng để ký'
+                    : identity.isManual
+                    ? 'Ký bằng thông tin tự khai của bạn'
+                    : !identity.hasBacKey
+                    ? 'Quét giấy tờ rồi chạm chip CCCD / hộ chiếu'
+                    : 'Chạm CCCD / hộ chiếu vào mặt sau điện thoại',
+              ),
+              subtitle: const Text('Xác nhận đúng người ký bằng chip'),
             ),
-            title: Text(
-              identity.isMock
-                  ? 'Đồng ý quét danh tính mô phỏng để ký'
-                  : identity.isManual
-                  ? 'Ký bằng thông tin tự khai của bạn'
-                  : !identity.hasBacKey
-                  ? 'Quét giấy tờ rồi chạm chip CCCD / hộ chiếu'
-                  : 'Chạm CCCD / hộ chiếu vào mặt sau điện thoại',
-            ),
-            subtitle: const Text('Xác nhận đúng người ký bằng chip'),
-          ),
         ],
       ),
     );
     if (!ok || !mounted) return;
+    if (!canReuse &&
+        !identity.isMock &&
+        !identity.isManual &&
+        !identity.hasBacKey) {
+      final outcome = await const MrzOcrService().scanMrz(context);
+      if (!mounted) return;
+      final key = outcome.result?.mrzBacKey ?? '';
+      if (outcome.exit == MrzScanExit.cancelled) return;
+      if (outcome.exit != MrzScanExit.captured ||
+          outcome.result?.checkDigitsValid != true ||
+          key.isEmpty) {
+        final message =
+            'Chưa đọc được mã giấy tờ. Quét lại mặt sau CCCD / trang ảnh hộ chiếu.';
+        setState(() {
+          _message = message;
+          messageTone = AppTone.danger;
+        });
+        showAppToast(context, message, tone: AppTone.danger);
+        return;
+      }
+      identity.setBacKey(key);
+    }
+    IdentityEvidence? fresh;
+    if (!canReuse) {
+      fresh = await NfcScanPage.show(
+        context,
+        identityService: identity,
+        identityContext: IdentityContext.create(
+          ceremonyId: ceremonyId!,
+          role: role.name,
+        ),
+        consent: true,
+        roleLabel: role.label,
+        profile: widget.service.identityProfileOf(record),
+      );
+      if (fresh == null || !mounted) return;
+    }
     setState(() {
       reviewed = true;
       consent = true;
     });
-    await act(WorkflowAction.sign);
+    await act(WorkflowAction.sign, signerEvidence: fresh);
   }
 
   /// T1 · Báo đã chuyển khoản.
@@ -1400,24 +1454,22 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
             ? () => confirmAndAct(WorkflowAction.approve)
             : null,
         secondaryLabel: payerProposal && allows(WorkflowAction.decline)
-            ? 'Tß╗½ chß╗æi ─æß╗ü xuß║Ñt'
+            ? 'Từ chối đề xuất'
             : null,
         onSecondary: busy
             ? null
             : () => noteSheet(
                 WorkflowAction.decline,
-                title: 'Tß╗½ chß╗æi ─æß╗ü xuß║Ñt?',
-                description: '─Éß╗ü xuß║Ñt sß║╜ ─æ├│ng lß║íi v├á kh├┤ng thß╗â k├╜ tiß║┐p. B├¬n B c├│ thß╗â tß║ío ─æß╗ü xuß║Ñt kh├íc.',
-                fieldLabel: 'L├╜ do (kh├┤ng bß║»t buß╗Öc)',
-                confirmLabel: 'Tß╗½ chß╗æi ─æß╗ü xuß║Ñt',
+                title: 'Từ chối đề xuất?',
+                description: 'Đề xuất sẽ đóng lại và không thể ký tiếp. Bên B có thể tạo đề xuất khác.',
+                fieldLabel: 'Lý do (không bắt buộc)',
+                confirmLabel: 'Từ chối đề xuất',
                 required: false,
                 style: CtaStyle.alert,
               ),
       ),
       _Stage.sign => PinnedActions(
-        label: readToEnd
-            ? 'K├╜ hß╗úp ─æß╗ông'
-            : '─Éß╗ìc to├án v─ân hß╗úp ─æß╗ông',
+        label: readToEnd ? 'Ký hợp đồng' : 'Đọc toàn văn hợp đồng',
         icon: readToEnd ? Icons.nfc : Icons.menu_book_outlined,
         onPressed: busy
             ? null
@@ -1425,8 +1477,8 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
       ),
       _Stage.pay => PinnedActions(
         label: responseAction == 'reportIssue'
-            ? 'Gß╗¡i lß║íi th├┤ng tin chuyß╗ân khoß║ún'
-            : 'T├┤i ─æ├ú chuyß╗ân khoß║ún',
+            ? 'Gửi lại thông tin chuyển khoản'
+            : 'Tôi đã chuyển khoản',
         onPressed: busy
             ? null
             : payerProposal
@@ -1434,60 +1486,60 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
             : () => confirmAndAct(WorkflowAction.reportTransfer),
       ),
       _Stage.confirm => PinnedActions(
-        label: 'X├íc nhß║¡n ─æ├ú nhß║¡n tiß╗ün',
+        label: 'Xác nhận đã nhận tiền',
         onPressed: busy ? null : receivedSheet,
         secondaryLabel:
             payerProposal &&
                 allows(WorkflowAction.reportIssue) &&
                 responseAction != 'reportIssue'
-            ? 'Ch╞░a thß║Ñy tiß╗ün / c├│ sai lß╗çch'
+            ? 'Chưa thấy tiền / có sai lệch'
             : null,
         onSecondary: busy
             ? null
             : () => noteSheet(
                 WorkflowAction.reportIssue,
-                title: 'B├ío ch╞░a thß║Ñy tiß╗ün?',
+                title: 'Báo chưa thấy tiền?',
                 description:
-                    '${role.other.businessLabel(current.draft.templateId)} sß║╜ nhß║¡n phß║ún hß╗ôi ─æß╗â kiß╗âm tra lß║íi ng├ón h├áng v├á gß╗¡i lß║íi th├┤ng tin.',
+                    '${role.other.businessLabel(current.draft.templateId)} sẽ nhận phản hồi để kiểm tra lại ngân hàng và gửi lại thông tin.',
                 fieldLabel:
-                    'Phß║ún hß╗ôi cho ${role.other.businessLabel(current.draft.templateId).toLowerCase()}',
-                confirmLabel: 'Gß╗¡i phß║ún hß╗ôi',
+                    'Phản hồi cho ${role.other.businessLabel(current.draft.templateId).toLowerCase()}',
+                confirmLabel: 'Gửi phản hồi',
                 style: CtaStyle.ink,
               ),
       ),
       _Stage.transferred when allows(WorkflowAction.escalateUnconfirmed) =>
         PinnedActions(
           label: disputeWait > Duration.zero
-              ? 'Mß╗ƒ ─æß╗æi so├ít sau ${disputeWait.inMinutes + 1} ph├║t'
-              : 'B├ío A ch╞░a x├íc nhß║¡n & kh├│a bß║▒ng chß╗⌐ng',
+              ? 'Mở đối soát sau ${disputeWait.inMinutes + 1} phút'
+              : 'Báo A chưa xác nhận & khóa bằng chứng',
           style: CtaStyle.alert,
           onPressed: busy || disputeWait > Duration.zero ? null : escalateSheet,
         ),
       _Stage.disputed => PinnedActions(
-        label: 'Xuß║Ñt g├│i bß║▒ng chß╗⌐ng (ZIP)',
+        label: 'Xuất gói bằng chứng (ZIP)',
         icon: Icons.inventory_2_outlined,
         onPressed: busy ? null : exportEvidence,
       ),
       _Stage.cancelIncoming => PinnedActions(
-        label: '─Éß╗ông ├╜ hß╗ºy',
+        label: 'Đồng ý hủy',
         style: CtaStyle.alert,
         onPressed: busy || !allows(WorkflowAction.acceptCancel)
             ? null
             : () => confirmAndAct(WorkflowAction.acceptCancel),
         secondaryLabel: allows(WorkflowAction.rejectCancel)
-            ? 'Tß╗½ chß╗æi hß╗ºy ┬╖ Tiß║┐p tß╗Ñc hß╗úp ─æß╗ông'
+            ? 'Từ chối hủy · Tiếp tục hợp đồng'
             : null,
         onSecondary: busy
             ? null
             : () => confirmAndAct(WorkflowAction.rejectCancel),
       ),
       _Stage.cancelled when local['archive'] != null => PinnedActions(
-        label: 'Xuß║Ñt hß╗ô s╞í (ZIP)',
+        label: 'Xuất hồ sơ (ZIP)',
         style: CtaStyle.ink,
         onPressed: busy ? null : download,
       ),
       _Stage.changes when role == creator => PinnedActions(
-        label: 'Tß║ío bß║ún chß╗ënh sß╗¡a',
+        label: 'Tạo bản chỉnh sửa',
         onPressed: busy ? null : () => reviseDraft(role),
       ),
       _Stage.done
@@ -1496,21 +1548,21 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
               local['finalized'] != true =>
         PinnedActions(
           label: payerProposal
-              ? 'A l╞░u v├á c├┤ng bß╗æ x├íc nhß║¡n nhß║¡n tiß╗ün'
-              : 'A tß║ío v├á l╞░u PDF/ZIP nguy├¬n bß║ún',
+              ? 'A lưu và công bố xác nhận nhận tiền'
+              : 'A tạo và lưu PDF/ZIP nguyên bản',
           onPressed: busy
               ? null
               : () => run(() async {
                   await artifacts.finalize(widget.localId);
-                  message = '─É├ú l╞░u nguy├¬n bß║ún ZIP v├á c├┤ng bß╗æ cho ─æß╗æi t├íc. SCT/proof kiß╗âm ri├¬ng.';
+                  message = 'Đã lưu nguyên bản ZIP và công bố cho đối tác. SCT/proof kiểm riêng.';
                 }),
         ),
       _Stage.done when local['archive'] != null => PinnedActions(
-        label: 'Tß║úi ZIP ─æ├ú l╞░u tr├¬n thiß║┐t bß╗ï',
+        label: 'Tải ZIP đã lưu trên thiết bị',
         icon: Icons.download_outlined,
         onPressed: busy ? null : download,
         secondaryLabel: widget.config.notaryEnabled || widget.config.hasRegistry
-            ? 'Kiß╗âm tra Notary & Blockchain'
+            ? 'Kiểm tra Notary & Blockchain'
             : null,
         onSecondary: busy
             ? null
@@ -1522,12 +1574,12 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
               }),
       ),
       _Stage.done when local['finalized'] == true => PinnedActions(
-        label: 'Lß║Ñy ZIP nguy├¬n bß║ún tß╗½ coordinator',
+        label: 'Lấy ZIP nguyên bản từ coordinator',
         onPressed: busy
             ? null
             : () => run(() async {
                 await artifacts.fetch(widget.localId);
-                message = '─É├ú tß║úi v├á kiß╗âm hß╗ô s╞í nguy├¬n bß║ún tß╗½ coordinator.';
+                message = 'Đã tải và kiểm hồ sơ nguyên bản từ coordinator.';
               }),
       ),
       _ => null,
@@ -1547,7 +1599,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
           if (payerProposal) ...[
             const SizedBox(height: AppSpacing.md),
             _muted(
-              'Nß║┐u ─æß╗ông ├╜, bß║ín x├íc minh danh t├¡nh, nhß║¡p t├ái khoß║ún nhß║¡n tiß╗ün rß╗ôi k├╜ tr╞░ß╗¢c.',
+              'Nếu đồng ý, bạn xác minh danh tính, nhập tài khoản nhận tiền rồi ký trước.',
             ),
             if (allows(WorkflowAction.requestChanges))
               Align(
@@ -1557,36 +1609,36 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                       ? null
                       : () => noteSheet(
                           WorkflowAction.requestChanges,
-                          title: '─Éß╗ü nghß╗ï B├¬n B sß╗¡a',
-                          description: '─Éß╗ü xuß║Ñt hiß╗çn tß║íi sß║╜ ─æ├│ng lß║íi. B├¬n B tß║ío bß║ún chß╗ënh sß╗¡a tß╗½ nß╗Öi dung c┼⌐.',
-                          fieldLabel: 'Bß║ín muß╗æn sß╗¡a g├¼?',
-                          confirmLabel: 'Gß╗¡i ─æß╗ü nghß╗ï sß╗¡a',
+                          title: 'Đề nghị Bên B sửa',
+                          description: 'Đề xuất hiện tại sẽ đóng lại. Bên B tạo bản chỉnh sửa từ nội dung cũ.',
+                          fieldLabel: 'Bạn muốn sửa gì?',
+                          confirmLabel: 'Gửi đề nghị sửa',
                           style: CtaStyle.ink,
                         ),
-                  child: const Text('─Éß╗ü nghß╗ï B sß╗¡a'),
+                  child: const Text('Đề nghị B sửa'),
                 ),
               ),
           ],
-          _sectionTitle('T├ái khoß║ún nhß║¡n tiß╗ün cß╗ºa bß║ín'),
+          _sectionTitle('Tài khoản nhận tiền của bạn'),
           _muted(
-            'Kiß╗âm tra/sß╗¡a t├ái khoß║ún nhß║¡n tr╞░ß╗¢c khi duyß╗çt. ─É├óy kh├┤ng phß║úi x├íc nhß║¡n quyß╗ün sß╗ƒ hß╗»u t├ái khoß║ún tß╗½ ng├ón h├áng.',
+            'Kiểm tra/sửa tài khoản nhận trước khi duyệt. Đây không phải xác nhận quyền sở hữu tài khoản từ ngân hàng.',
           ),
           if (payerProposal) ...[
             IdentityVerifyCard(
-              title: 'X├íc minh danh t├¡nh B├¬n A',
+              title: 'Xác minh danh tính Bên A',
               identityService: identity,
               isMock: identity.isMock,
               consent: consent,
               onConsentChanged: (v) => setState(() => consent = v),
               busy: busy,
               onVerify: readRecipient,
-              actionLabel: 'Qu├⌐t CCCD / Hß╗Ö chiß║┐u ΓåÆ chip NFC B├¬n A',
+              actionLabel: 'Quét CCCD / Hộ chiếu → chip NFC Bên A',
             ),
             if (recipientPreview != null)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),
                 child: StatusMessage(
-                  '─É├ú x├íc minh: ${recipientPreview!.displayName} ┬╖ ${recipientPreview!.documentNumberMasked}',
+                  'Đã xác minh: ${recipientPreview!.displayName} · ${recipientPreview!.documentNumberMasked}',
                   tone: AppTone.success,
                 ),
               ),
@@ -1600,59 +1652,59 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                 ? null
                 : (v) => setState(() => reviewed = v ?? false),
             title: const Text(
-              'T├┤i l├á A, ─æ├ú xem ─æiß╗üu khoß║ún v├á kiß╗âm tra th├┤ng tin nhß║¡n tiß╗ün.',
+              'Tôi là A, đã xem điều khoản và kiểm tra thông tin nhận tiền.',
             ),
           ),
         ],
         _Stage.sign => [
           if (role != creator)
             InfoNote(
-              '${_nameOf(otherSignature) ?? role.other.label} mß╗¥i bß║ín k├╜ vß╗¢i vai tr├▓ ${role.businessLabel(current.draft.templateId)} (${role.label}).',
+              '${_nameOf(otherSignature) ?? role.other.label} mời bạn ký với vai trò ${role.businessLabel(current.draft.templateId)} (${role.label}).',
             ),
           if (payerProposal && role == PartyRole.partyB)
             const InfoNote(
-              'A ─æ├ú k├╜. Kiß╗âm tra danh t├¡nh A, ng├ón h├áng, sß╗æ t├ái khoß║ún v├á t├¬n nhß║¡n. ─Éiß╗üu khoß║ún bß║ín ─æß╗ü xuß║Ñt ─æ╞░ß╗úc giß╗» nguy├¬n.',
+              'A đã ký. Kiểm tra danh tính A, ngân hàng, số tài khoản và tên nhận. Điều khoản bạn đề xuất được giữ nguyên.',
               icon: Icons.verified_user_outlined,
             ),
           const SizedBox(height: AppSpacing.md),
           InfoTable(rows: _termRows(current)),
           if (payment != null) ...[
-            _sectionTitle('T├ái khoß║ún nhß║¡n tiß╗ün'),
+            _sectionTitle('Tài khoản nhận tiền'),
             InfoTable(rows: _paymentRows(payment)),
           ],
           _sectionTitle(
-            'Nß╗Öi dung hß╗úp ─æß╗ông',
+            'Nội dung hợp đồng',
             trailing:
-                '${RegExp(r'^(─Éiß╗üu|─ÉIß╗ÇU) \d+', multiLine: true).allMatches(current.draft.terms).length} ─æiß╗üu',
+                '${RegExp(r'^(Điều|ĐIỀU) \d+', multiLine: true).allMatches(current.draft.terms).length} điều',
           ),
           _TermsPreview(text: current.draft.terms, onOpen: openReader),
           const SizedBox(height: AppSpacing.md),
           if (readToEnd)
             const StatusMessage(
-              '─É├ú ─æß╗ìc hß║┐t to├án v─ân. Bß║Ñm ΓÇ£K├╜ hß╗úp ─æß╗ôngΓÇ¥ ─æß╗â x├íc nhß║¡n.',
+              'Đã đọc hết toàn văn. Bấm “Ký hợp đồng” để xác nhận.',
               tone: AppTone.success,
             ),
           if (role != creator)
             TrustNotice(
               tone: AppTone.warning,
-              title: '─Éß╗æi chiß║┐u giß║Ñy tß╗¥ cß╗ºa b├¬n kia',
+              title: 'Đối chiếu giấy tờ của bên kia',
               message:
-                  'Th├┤ng tin cß╗ºa ${role.other.label} trong hß╗úp ─æß╗ông do ${role.other.label} tß╗▒ khai, ß╗⌐ng dß╗Ñng kh├┤ng x├íc minh. N├¬n ─æß╗æi chiß║┐u vß╗¢i giß║Ñy tß╗¥ t├╣y th├ón tr╞░ß╗¢c khi k├╜.',
+                  'Thông tin của ${role.other.label} trong hợp đồng do ${role.other.label} tự khai, ứng dụng không xác minh. Nên đối chiếu với giấy tờ tùy thân trước khi ký.',
             ),
         ],
         _Stage.pay => [
           if (responseAction == 'reportIssue') ...[
             NoteCard(
               label:
-                  'Phß║ún hß╗ôi cß╗ºa ${role.other.businessLabel(current.draft.templateId).toLowerCase()}',
+                  'Phản hồi của ${role.other.businessLabel(current.draft.templateId).toLowerCase()}',
               text: responseNote,
             ),
             _muted(
-              'Kiß╗âm tra lß║íi app ng├ón h├áng. Nß║┐u ─æ├ú chuyß╗ân ─æß╗º, gß╗¡i lß║íi m├ú giao dß╗ïch hoß║╖c chß╗⌐ng tß╗½.',
+              'Kiểm tra lại app ngân hàng. Nếu đã chuyển đủ, gửi lại mã giao dịch hoặc chứng từ.',
             ),
           ] else if (payerProposal)
             _muted(
-              'Chuyß╗ân khoß║ún ngo├ái CivilTrust rß╗ôi quay lß║íi b├ío chuyß╗ân. Mß╗ƒ QR kh├┤ng ─æß╗ông ngh─⌐a thanh to├ín th├ánh c├┤ng.',
+              'Chuyển khoản ngoài CivilTrust rồi quay lại báo chuyển. Mở QR không đồng nghĩa thanh toán thành công.',
             ),
           PaymentQrCard(draft: current.draft),
         ],
@@ -1660,25 +1712,22 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
           InfoTable(rows: _transferRows(current)),
           if (stage == _Stage.disputed && responseNote.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
-            NoteCard(
-              label: 'Ghi ch├║ ─æß╗æi so├ít bß║ín ─æ├ú kh├│a',
-              text: responseNote,
-            ),
+            NoteCard(label: 'Ghi chú đối soát bạn đã khóa', text: responseNote),
           ],
           _muted(
             stage == _Stage.disputed
-                ? 'Kh├┤ng b├¬n n├áo hß╗ºy ─æ╞░ß╗úc hß╗úp ─æß╗ông nß╗»a. G├│i bß║▒ng chß╗⌐ng c├│ ─æß╗º 2 chß╗» k├╜, danh t├¡nh v├á m├ú giao dß╗ïch; nß║┐u A x├íc nhß║¡n muß╗Ön, hß╗úp ─æß╗ông vß║½n ho├án tß║Ñt.'
-                : 'Bß║ín sß║╜ nhß║¡n th├┤ng b├ío khi ${otherLabel.toLowerCase()} x├íc nhß║¡n. ß╗¿ng dß╗Ñng tß╗▒ kiß╗âm tra khoß║úng mß╗ùi 45 gi├óy khi ─æang mß╗ƒ.',
+                ? 'Không bên nào hủy được hợp đồng nữa. Gói bằng chứng có đủ 2 chữ ký, danh tính và mã giao dịch; nếu A xác nhận muộn, hợp đồng vẫn hoàn tất.'
+                : 'Bạn sẽ nhận thông báo khi ${otherLabel.toLowerCase()} xác nhận. Ứng dụng tự kiểm tra khoảng mỗi 45 giây khi đang mở.',
           ),
           _refreshButton(),
           if (stage == _Stage.transferred &&
               allows(WorkflowAction.escalateUnconfirmed)) ...[
             const SizedBox(height: AppSpacing.lg),
             TrustNotice(
-              title: '─É├ú chuyß╗ân m├á B├¬n A ch╞░a x├íc nhß║¡n?',
+              title: 'Đã chuyển mà Bên A chưa xác nhận?',
               message: disputeWait > Duration.zero
-                  ? 'Cho B├¬n A ${disputeWait.inMinutes + 1} ph├║t nß╗»a ─æß╗â kiß╗âm tra ng├ón h├áng. Sau ─æ├│ bß║ín c├│ thß╗â kh├│a bß║▒ng chß╗⌐ng ─æß╗æi so├ít bß║▒ng m├ú giao dß╗ïch.'
-                  : 'Ghi lß║íi m├ú giao dß╗ïch ng├ón h├áng ─æß╗â kh├│a bß║▒ng chß╗⌐ng ─æß╗æi so├ít. Sau ─æ├│ kh├┤ng b├¬n n├áo hß╗ºy ─æ╞░ß╗úc hß╗úp ─æß╗ông; bß║ín xuß║Ñt ─æ╞░ß╗úc g├│i PDF/ZIP c├│ ─æß╗º 2 chß╗» k├╜ v├á danh t├¡nh.',
+                  ? 'Cho Bên A ${disputeWait.inMinutes + 1} phút nữa để kiểm tra ngân hàng. Sau đó bạn có thể khóa bằng chứng đối soát bằng mã giao dịch.'
+                  : 'Ghi lại mã giao dịch ngân hàng để khóa bằng chứng đối soát. Sau đó không bên nào hủy được hợp đồng; bạn xuất được gói PDF/ZIP có đủ 2 chữ ký và danh tính.',
             ),
           ],
         ],
@@ -1686,7 +1735,7 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
           if (overview.disputed && responseNote.isNotEmpty) ...[
             NoteCard(
               label:
-                  'Ghi ch├║ ─æß╗æi so├ít cß╗ºa ${role.other.businessLabel(current.draft.templateId).toLowerCase()}',
+                  'Ghi chú đối soát của ${role.other.businessLabel(current.draft.templateId).toLowerCase()}',
               text: responseNote,
             ),
             const SizedBox(height: AppSpacing.md),
@@ -1694,21 +1743,19 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
           InfoTable(rows: _transferRows(current)),
           _transferAttachment(current),
           _muted(
-            'Mß╗ƒ app ng├ón h├áng v├á tß╗▒ kiß╗âm tra tiß╗ün thß╗▒c nhß║¡n. ß║ónh chß╗⌐ng tß╗½ do b├¬n chuyß╗ân cung cß║Ñp, ch╞░a ─æ╞░ß╗úc ng├ón h├áng kiß╗âm chß╗⌐ng.',
+            'Mở app ngân hàng và tự kiểm tra tiền thực nhận. Ảnh chứng từ do bên chuyển cung cấp, chưa được ngân hàng kiểm chứng.',
           ),
         ],
         _Stage.cancelIncoming => [
-          NoteCard(label: 'L├╜ do', text: responseNote),
+          NoteCard(label: 'Lý do', text: responseNote),
           const SizedBox(height: AppSpacing.md),
           const InfoNote(
-            '─Éß╗ông ├╜: hß╗úp ─æß╗ông bß╗ï hß╗ºy vß╗¢i sß╗▒ ─æß╗ông thuß║¡n cß╗ºa hai b├¬n. Tß╗½ chß╗æi: hß╗úp ─æß╗ông tiß║┐p tß╗Ñc nh╞░ c┼⌐.',
+            'Đồng ý: hợp đồng bị hủy với sự đồng thuận của hai bên. Từ chối: hợp đồng tiếp tục như cũ.',
           ),
         ],
         _Stage.cancelOutgoing => [
-          NoteCard(label: 'L├╜ do bß║ín gß╗¡i', text: responseNote),
-          _muted(
-            'Trong l├║c chß╗¥, kh├┤ng b├¬n n├áo k├╜ hay chuyß╗ân tiß╗ün ─æ╞░ß╗úc.',
-          ),
+          NoteCard(label: 'Lý do bạn gửi', text: responseNote),
+          _muted('Trong lúc chờ, không bên nào ký hay chuyển tiền được.'),
           _refreshButton(),
         ],
         _Stage.cancelled => [
@@ -1716,8 +1763,8 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
             rows: [
               info(
                 current.state == AgreementState.abandoned
-                    ? 'Hß╗ºy bß╗ƒi'
-                    : '─Éß╗ü nghß╗ï bß╗ƒi',
+                    ? 'Hủy bởi'
+                    : 'Đề nghị bởi',
                 (current.state == AgreementState.abandoned
                             ? PartyRole.values
                                   .where(
@@ -1726,54 +1773,44 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                                   .firstOrNull
                             : WorkflowRules.cancelRequester(current))
                         ?.label ??
-                    'ΓÇö',
+                    '—',
               ),
-              info(
-                'M├ú hß╗úp ─æß╗ông',
-                agreementCode(current.draft.id),
-                mono: true,
-              ),
-              if (responseNote.isNotEmpty) info('L├╜ do', responseNote),
+              info('Mã hợp đồng', agreementCode(current.draft.id), mono: true),
+              if (responseNote.isNotEmpty) info('Lý do', responseNote),
             ],
           ),
-          _muted(
-            'Hß╗ô s╞í hß╗ºy vß║½n c├│ chß╗» k├╜ hai b├¬n v├á kiß╗âm tra lß║íi ─æ╞░ß╗úc.',
-          ),
+          _muted('Hồ sơ hủy vẫn có chữ ký hai bên và kiểm tra lại được.'),
         ],
         _Stage.changes || _Stage.declined => [
           NoteCard(
             label: role == creator
-                ? 'Phß║ún hß╗ôi cß╗ºa ${role.other.label}'
-                : 'Phß║ún hß╗ôi bß║ín ─æ├ú gß╗¡i',
+                ? 'Phản hồi của ${role.other.label}'
+                : 'Phản hồi bạn đã gửi',
             text: responseNote,
           ),
           const SizedBox(height: AppSpacing.md),
           if (stage == _Stage.changes && role == creator)
             InfoNote(
-              'Bß║ún chß╗ënh sß╗¡a (lß║ºn ${(int.tryParse(current.draft.fields['revision'] ?? '1') ?? 1) + 1}) sß║╜ thay thß║┐ ─æß╗ü xuß║Ñt c┼⌐. C├íc th├┤ng tin kh├íc ─æ╞░ß╗úc giß╗» nguy├¬n ─æß╗â bß║ín sß╗¡a nhanh.',
+              'Bản chỉnh sửa (lần ${(int.tryParse(current.draft.fields['revision'] ?? '1') ?? 1) + 1}) sẽ thay thế đề xuất cũ. Các thông tin khác được giữ nguyên để bạn sửa nhanh.',
             )
           else
             _muted(
               stage == _Stage.declined
-                  ? '─Éß╗ü xuß║Ñt ─æ├ú ─æ├│ng. C├│ thß╗â tß║ío ─æß╗ü xuß║Ñt mß╗¢i tß╗½ nß╗Öi dung n├áy trong menu ΓÇ£ΓÇªΓÇ¥.'
-                  : '─Éang chß╗¥ b├¬n kia tß║ío bß║ún chß╗ënh sß╗¡a.',
+                  ? 'Đề xuất đã đóng. Có thể tạo đề xuất mới từ nội dung này trong menu “…”.'
+                  : 'Đang chờ bên kia tạo bản chỉnh sửa.',
             ),
         ],
         _Stage.done => [
           InfoTable(
             rows: [
               ..._termRows(current),
-              info(
-                'M├ú hß╗úp ─æß╗ông',
-                agreementCode(current.draft.id),
-                mono: true,
-              ),
+              info('Mã hợp đồng', agreementCode(current.draft.id), mono: true),
             ],
           ),
           if (local['archive'] != null)
             _muted(
               (local['archive'] as Map)['note']?.toString() ??
-                  'C├│ ZIP l╞░u cß╗Ñc bß╗Ö.',
+                  'Có ZIP lưu cục bộ.',
             ),
           if (local['finalized'] == true &&
               {
@@ -1783,8 +1820,8 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
               }.contains(current.draft.templateId))
             LinkTile(
               icon: Icons.task_alt_outlined,
-              title: 'Tß║ío bi├¬n bß║ún tß║Ñt to├ín / ho├án trß║ú',
-              subtitle: 'Khi ─æ├ú trß║ú lß║íi tiß╗ün cß╗ìc hoß║╖c khoß║ún vay',
+              title: 'Tạo biên bản tất toán / hoàn trả',
+              subtitle: 'Khi đã trả lại tiền cọc hoặc khoản vay',
               onTap: busy
                   ? null
                   : () => widget.copyDraft({
@@ -1796,8 +1833,8 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                         'referenceCode': agreementCode(current.draft.id),
                         'settlementReason':
                             current.draft.templateId == 'loan-v1'
-                            ? 'Ho├án trß║ú khoß║ún vay theo hß╗úp ─æß╗ông ${agreementCode(current.draft.id)}'
-                            : 'Ho├án trß║ú / tß║Ñt to├ín tiß╗ün cß╗ìc theo hß╗úp ─æß╗ông ${agreementCode(current.draft.id)}',
+                            ? 'Hoàn trả khoản vay theo hợp đồng ${agreementCode(current.draft.id)}'
+                            : 'Hoàn trả / tất toán tiền cọc theo hợp đồng ${agreementCode(current.draft.id)}',
                         'settlementAmount': current.draft.amountVnd.toString(),
                       },
                       'revision': 1,
@@ -1821,14 +1858,14 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
         title: Text(current.draft.title),
         actions: [
           IconButton(
-            tooltip: 'L├ám mß╗¢i trß║íng th├íi',
+            tooltip: 'Làm mới trạng thái',
             onPressed: busy ? null : refresh,
             icon: const Icon(Icons.refresh),
           ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: SquareIconButton(
-              tooltip: 'Th├¬m thao t├íc',
+              tooltip: 'Thêm thao tác',
               onPressed: showMore,
               child: const Icon(Icons.more_horiz, size: 22),
             ),
@@ -1889,23 +1926,23 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                 const Padding(
                   padding: EdgeInsets.only(bottom: AppSpacing.md),
                   child: TrustNotice(
-                    title: 'C├│ thao t├íc ch╞░a x├íc nhß║¡n tr├¬n mß║íng',
-                    message: 'L├ám mß╗¢i tr╞░ß╗¢c khi tiß║┐p tß╗Ñc, kh├┤ng tß╗▒ k├╜ lß║íi.',
+                    title: 'Có thao tác chưa xác nhận trên mạng',
+                    message: 'Làm mới trước khi tiếp tục, không tự ký lại.',
                   ),
                 ),
               if (local['readOnly'] == true)
                 const Padding(
                   padding: EdgeInsets.only(bottom: AppSpacing.md),
                   child: TrustNotice(
-                    title: 'Thiß║┐t bß╗ï n├áy chß╗ë xem ─æ╞░ß╗úc',
-                    message: 'Thiß║┐t bß╗ï thiß║┐u kh├│a h├ánh ─æß╗Öng gß╗æc. C├│ thß╗â xem/tß║úi; cß║ºn nhß║¡p g├│i kh├┤i phß╗Ñc tß╗½ thiß║┐t bß╗ï ─æ├ú thao t├íc ─æß╗â tiß║┐p tß╗Ñc.',
+                    title: 'Thiết bị này chỉ xem được',
+                    message: 'Thiết bị thiếu khóa hành động gốc. Có thể xem/tải; cần nhập gói khôi phục từ thiết bị đã thao tác để tiếp tục.',
                   ),
                 ),
               if (local['endpoint'] != widget.config.coordinatorBaseUrl)
                 LinkTile(
                   icon: Icons.dns_outlined,
-                  title: 'Kh├┤i phß╗Ñc sau khi nh├│m ─æß╗òi URL coordinator',
-                  subtitle: 'Hß╗ô s╞í thuß╗Öc m├íy chß╗º c┼⌐',
+                  title: 'Khôi phục sau khi nhóm đổi URL coordinator',
+                  subtitle: 'Hồ sơ thuộc máy chủ cũ',
                   onTap: busy ? null : migrateEndpoint,
                 ),
               ...panel,
@@ -1914,9 +1951,9 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                 Divider(color: palette.divider, height: 1),
                 LinkTile(
                   icon: Icons.description_outlined,
-                  title: '─Éß╗ìc to├án v─ân hß╗úp ─æß╗ông',
+                  title: 'Đọc toàn văn hợp đồng',
                   subtitle:
-                      'Revision ${current.draft.fields['revision'] ?? '1'} ┬╖ ${agreementCode(current.draft.id)}',
+                      'Revision ${current.draft.fields['revision'] ?? '1'} · ${agreementCode(current.draft.id)}',
                   onTap: openReader,
                 ),
               ],
@@ -1926,15 +1963,15 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                   allows(WorkflowAction.requestCancel))
                 LinkTile(
                   icon: Icons.cancel_outlined,
-                  title: '─Éß╗ü nghß╗ï hß╗ºy thß╗Åa thuß║¡n',
-                  subtitle: 'Chß╗ë tr╞░ß╗¢c khi thanh to├ín, cß║ºn b├¬n kia ─æß╗ông ├╜',
+                  title: 'Đề nghị hủy thỏa thuận',
+                  subtitle: 'Chỉ trước khi thanh toán, cần bên kia đồng ý',
                   onTap: busy ? null : requestCancelSheet,
                 ),
               if (stage != _Stage.cancelled && allows(WorkflowAction.abandon))
                 LinkTile(
                   icon: Icons.delete_sweep_outlined,
                   title: abandonLabel,
-                  subtitle: '─É├│ng ngay, ch╞░a c├│ chuyß╗ân khoß║ún n├áo ─æ╞░ß╗úc ghi nhß║¡n',
+                  subtitle: 'Đóng ngay, chưa có chuyển khoản nào được ghi nhận',
                   onTap: busy || abandonWait > Duration.zero
                       ? null
                       : () {
@@ -1959,25 +1996,25 @@ class _WorkspaceDetailPageState extends State<WorkspaceDetailPage>
                     child: Icon(Icons.code, size: 20, color: palette.ink),
                   ),
                   title: const Text(
-                    'Th├┤ng tin kß╗╣ thuß║¡t',
+                    'Thông tin kỹ thuật',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
-                    'D├ánh cho ng╞░ß╗¥i cß║ºn kiß╗âm tra s├óu',
+                    'Dành cho người cần kiểm tra sâu',
                     style: TextStyle(fontSize: 13, color: palette.muted),
                   ),
                   children: [
                     for (final line in [
-                      '${role.label} ┬╖ ${role.businessLabel(current.draft.templateId)} ┬╖ ${local['isOwner'] == true ? 'Ng╞░ß╗¥i tß║ío' : 'Ng╞░ß╗¥i ─æ╞░ß╗úc mß╗¥i'}',
-                      'Chß╗» k├╜ A: ${current.partyA == null ? 'ch╞░a c├│' : 'c├│, ─æ├ú kiß╗âm kß╗╣ thuß║¡t'} ┬╖ B: ${current.partyB == null ? 'ch╞░a c├│' : 'c├│, ─æ├ú kiß╗âm kß╗╣ thuß║¡t'}',
-                      'Trß║íng th├íi: ${current.state.name} ┬╖ revision ${current.draft.fields['revision'] ?? '1'}',
-                      'Cß║¡p nhß║¡t l├║c: ${synced == null ? 'ch╞░a ─æß╗ông bß╗Ö' : DisplayFormatters.dateTime(synced)}',
+                      '${role.label} · ${role.businessLabel(current.draft.templateId)} · ${local['isOwner'] == true ? 'Người tạo' : 'Người được mời'}',
+                      'Chữ ký A: ${current.partyA == null ? 'chưa có' : 'có, đã kiểm kỹ thuật'} · B: ${current.partyB == null ? 'chưa có' : 'có, đã kiểm kỹ thuật'}',
+                      'Trạng thái: ${current.state.name} · revision ${current.draft.fields['revision'] ?? '1'}',
+                      'Cập nhật lúc: ${synced == null ? 'chưa đồng bộ' : DisplayFormatters.dateTime(synced)}',
                       if (payment != null) payment.copyText,
                       if (payerProposal &&
                           current.draft.fields['partyAIdentitySummary'] != null)
-                        'A bß╗ò sung: ${current.draft.fields['partyAIdentitySummary']}',
-                      if (!payerProposal && creator == PartyRole.partyB) 'Hß╗ô s╞í B tß║ío ß╗ƒ phi├¬n bß║ún c┼⌐: giß╗» nguy├¬n quy tß║»c B k├╜ tr╞░ß╗¢c, A k├╜ sau.',
-                      'Chß╗» k├╜ demo kh├┤ng x├íc thß╗▒c CCCD/chß╗º thß║╗. VietQR kh├┤ng chß╗⌐ng minh tiß╗ün ─æ├ú ─æß║┐n. ZIP/SCT v├á on-chain l├á c├íc lß╗¢p kiß╗âm chß╗⌐ng ri├¬ng.',
+                        'A bổ sung: ${current.draft.fields['partyAIdentitySummary']}',
+                      if (!payerProposal && creator == PartyRole.partyB) 'Hồ sơ B tạo ở phiên bản cũ: giữ nguyên quy tắc B ký trước, A ký sau.',
+                      'Chữ ký demo không xác thực CCCD/chủ thẻ. VietQR không chứng minh tiền đã đến. ZIP/SCT và on-chain là các lớp kiểm chứng riêng.',
                     ])
                       Padding(
                         padding: const EdgeInsets.only(bottom: 6),
@@ -2019,7 +2056,7 @@ enum _Stage {
   waiting,
 }
 
-/// S08 ┬╖ QR + code chip for the invite link.
+/// S08 · QR + code chip for the invite link.
 class _InviteCard extends StatelessWidget {
   const _InviteCard({
     required this.url,
@@ -2047,7 +2084,7 @@ class _InviteCard extends StatelessWidget {
             child: QrImageView(
               data: url,
               size: 180,
-              semanticsLabel: 'M├ú QR chß╗⌐a link mß╗¥i k├╜',
+              semanticsLabel: 'Mã QR chứa link mời ký',
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -2083,7 +2120,7 @@ class _InviteCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'M├ú QR l├á quyß╗ün mß╗ƒ hß╗úp ─æß╗ông. Chß╗ë cho ─æ├║ng b├¬n kia qu├⌐t trß╗▒c tiß║┐p; kh├┤ng gß╗¡i l├¬n nh├│m chat c├┤ng khai.',
+            'Mã QR là quyền mở hợp đồng. Chỉ cho đúng bên kia quét trực tiếp; không gửi lên nhóm chat công khai.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12, height: 1.4, color: palette.muted),
           ),
@@ -2093,7 +2130,7 @@ class _InviteCard extends StatelessWidget {
   }
 }
 
-/// S10 ┬╖ grey preview box of the first clauses; tap opens the reader.
+/// S10 · grey preview box of the first clauses; tap opens the reader.
 class _TermsPreview extends StatelessWidget {
   const _TermsPreview({required this.text, required this.onOpen});
   final String text;

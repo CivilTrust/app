@@ -194,6 +194,22 @@ Future<bool> unlockVaultDialog(
                     ? null
                     : () => Navigator.pop(dialogContext, false),
               ),
+              actions: [
+                if (exists)
+                  PopupMenuButton<String>(
+                    tooltip: 'Tùy chọn kho',
+                    enabled: !busy,
+                    onSelected: (value) {
+                      if (value == 'destroy') destroy();
+                    },
+                    itemBuilder: (menu) => const [
+                      PopupMenuItem(
+                        value: 'destroy',
+                        child: Text('Quên mật khẩu? Xóa kho và tạo lại'),
+                      ),
+                    ],
+                  ),
+              ],
             ),
             bottomNavigationBar: PinnedActions(
               label: exists ? 'Mở khóa' : 'Tạo kho',
@@ -291,27 +307,6 @@ Future<bool> unlockVaultDialog(
                         ),
                       ),
                     ),
-                    if (exists) ...[
-                      const SizedBox(height: 4),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton(
-                          onPressed: busy ? null : destroy,
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppTone.danger.foreground,
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(0, 40),
-                            textStyle: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          child: const Text(
-                            'Quên mật khẩu? Xóa kho và tạo lại',
-                          ),
-                        ),
-                      ),
-                    ],
                     if (!exists) ...[
                       const SizedBox(height: 8),
                       LinearProgressIndicator(

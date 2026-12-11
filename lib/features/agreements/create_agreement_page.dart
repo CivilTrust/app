@@ -1,10 +1,10 @@
-import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/flow_widgets.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/save_bytes.dart';
 import '../../ui/notifier.dart';
 import '../../ui/form_fields.dart';
 import '../../core/formatting/vnd_words.dart';
@@ -70,6 +70,7 @@ class CreateAgreementPage extends StatefulWidget {
     String formId,
     IdentityProfile? profile,
     String? bacKey,
+    IdentityEvidence? evidence,
   )?
   onPrepared;
   final Future<void> Function(Map<String, dynamic> form, bool explicit)?
@@ -464,7 +465,13 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     if (draft == null) throw StateError('Hãy xem lại thông tin trước khi ký.');
     if (widget.onPrepared != null) {
       await widget.onSaveForm?.call(_form(), true);
-      await widget.onPrepared!(draft, formId, profileA, identityService.bacKey);
+      await widget.onPrepared!(
+        draft,
+        formId,
+        profileA,
+        identityService.bacKey,
+        identityA,
+      );
       if (mounted) reset();
       return;
     }
@@ -537,7 +544,9 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
 
   Future<void> refresh() => _run(() async {
     final snapshot = await repository.read(owner!);
-    await SessionValidator(hash, signer).validate(snapshot.value);
+    await SessionValidator(hash, signer).validateInBackground(
+      snapshot.value,
+    );
     session = snapshot.value;
     version = snapshot.version;
     if (session!.state == AgreementState.awaitingReceipt) {
@@ -556,7 +565,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     await SessionValidator(
       hash,
       signer,
-    ).validate(session!, requirePartyB: true);
+    ).validateInBackground(session!, requirePartyB: true);
     final paid = session!.copyWith(
       state: AgreementState.paymentConfirmed,
       payment: PaymentReceipt(
@@ -569,7 +578,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
       ),
     );
     version = await repository.update(owner!, paid, version!);
-    var result = await ArtifactService(hash).build(paid);
+    var result = await ArtifactService(hash).buildInBackground(paid);
     sctVerification = null;
     SignedCommitmentToken? receivedSct;
     try {
@@ -602,11 +611,10 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     bundle = result;
     session = paid;
     stage = 5;
-    await FileSaver.instance.saveFile(
-      name: 'civiltrust-${paid.draft.id}',
+    await saveBytes(
+      fileName: 'civiltrust-${paid.draft.id}.zip',
       bytes: result.zip,
-      fileExtension: 'zip',
-      mimeType: MimeType.zip,
+      mimeType: 'application/zip',
     );
   });
 
@@ -809,6 +817,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
         const SizedBox(height: AppSpacing.sm),
         _RoleSegmented(
           value: creatorRole,
+          templateId: pickedTemplate?.id,
           onChanged: (role) => setState(() {
             creatorRole = role;
             identityA = null;
@@ -891,11 +900,15 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
             child: Column(
               children: [
                 if (widget.onPrepared != null &&
-                    creatorRole == PartyRole.partyB)
+                    creatorRole == PartyRole.partyB) ...[
                   const TrustNotice(
                     title: 'B chỉ soạn điều khoản của đề xuất',
                     message: 'Bạn không cần nhập danh tính hoặc tài khoản của A. Sau lời mời, A tự nhập thông tin, bổ sung tài khoản và ký trước; bạn kiểm tra bản cuối rồi ký.',
                   ),
+                  // A floating label paints above the input border; without
+                  // this gap it overlapped the notice.
+                  const SizedBox(height: AppSpacing.lg),
+                ],
                 for (final field in selectedTemplate!.fields) ...[
                   _fieldInput(field),
                   const SizedBox(height: 12),
@@ -914,7 +927,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
                     tone: AppTone.info,
                     title: 'Chiều chuyển tiền',
                     message: switch (selectedTemplate!.kind) {
-                      ContractKind.loan => 'Bên B là bên cho vay, giải ngân khoản vay vào tài khoản của Bên A.',
+                      ContractKind.loan => 'Bên A là bên cho vay, giải ngân khoản vay cho Bên B. Bên B thanh toán khoản vay vào tài khoản của Bên A.',
                       ContractKind.lease => 'Bên B là bên thuê, chuyển tiền kỳ đầu vào tài khoản của Bên A (bên cho thuê).',
                       ContractKind.settlement => 'Bên B là bên thanh toán tất toán/hoàn trả, chuyển tiền vào tài khoản của Bên A.',
                       ContractKind.deposit => 'Bên B là bên đặt cọc, chuyển tiền đặt cọc vào tài khoản của Bên A.',
@@ -1449,8 +1462,8 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
               avatar: const Icon(Icons.schedule, size: 18),
               label: Text(
                 notaryStatus == null
-                    ? 'On-chain ch╞░a kiß╗âm tra'
-                    : 'Service: $notaryStatus ┬╖ ch╞░a tß╗▒ kiß╗âm',
+                    ? 'On-chain chưa kiểm tra'
+                    : 'Service: $notaryStatus · chưa tự kiểm',
               ),
             ),
           ],
@@ -1461,7 +1474,7 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
               ? null
               : refreshNotaryStatus,
           icon: const Icon(Icons.sync),
-          label: const Text('Kiß╗âm tra trß║íng th├íi Notary'),
+          label: const Text('Kiểm tra trạng thái Notary'),
         ),
         const SizedBox(height: 8),
         FilledButton.icon(
@@ -1471,18 +1484,15 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
             zipBytes: bundle!.zip,
           ),
           icon: const Icon(Icons.download),
-          label: const Text('Xuß║Ñt hß╗ô s╞í (ZIP / c├│ mß║¡t khß║⌐u)'),
+          label: const Text('Xuất hồ sơ (ZIP / có mật khẩu)'),
         ),
-        TextButton(
-          onPressed: reset,
-          child: const Text('Tß║ío hß╗úp ─æß╗ông kh├íc'),
-        ),
+        TextButton(onPressed: reset, child: const Text('Tạo hợp đồng khác')),
       ],
     ),
   );
 }
 
-/// Back arrow + title, as the Figma flow app bar ("ΓåÉ Tß║ío hß╗úp ─æß╗ông").
+/// Back arrow + title, as the Figma flow app bar ("← Tạo hợp đồng").
 class _FlowTopBar extends StatelessWidget {
   const _FlowTopBar({required this.title, required this.onBack});
   final String title;
@@ -1495,7 +1505,7 @@ class _FlowTopBar extends StatelessWidget {
       children: [
         const SizedBox(width: 4),
         IconButton(
-          tooltip: 'Quay lß║íi',
+          tooltip: 'Quay lại',
           onPressed: onBack,
           icon: const Icon(Icons.arrow_back),
         ),
@@ -1518,9 +1528,14 @@ class _FlowTopBar extends StatelessWidget {
 
 /// Figma segmented control: ink pill on a fill track.
 class _RoleSegmented extends StatelessWidget {
-  const _RoleSegmented({required this.value, required this.onChanged});
+  const _RoleSegmented({
+    required this.value,
+    required this.onChanged,
+    this.templateId,
+  });
   final PartyRole value;
   final ValueChanged<PartyRole> onChanged;
+  final String? templateId;
 
   @override
   Widget build(BuildContext context) {
@@ -1554,7 +1569,7 @@ class _RoleSegmented extends StatelessWidget {
                             vertical: 6,
                           ),
                           child: Text(
-                            '${role == PartyRole.partyA ? 'Nhß║¡n tiß╗ün' : 'Chuyß╗ân tiß╗ün'} ┬╖ ${role.label}',
+                            '${templateId != null ? role.businessLabel(templateId!) : (role == PartyRole.partyA ? 'Nhận tiền' : 'Chuyển tiền')} · ${role.label}',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 13,
@@ -1631,7 +1646,7 @@ class _TemplateOption extends StatelessWidget {
                     children: [
                       Text(
                         template.kind == ContractKind.settlement
-                            ? 'Tß║Ñt to├ín / ho├án trß║ú'
+                            ? 'Tất toán / hoàn trả'
                             : templateShortTitle(template),
                         style: TextStyle(
                           fontSize: 15,

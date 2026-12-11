@@ -79,7 +79,7 @@ class ContractTemplateService {
     id: 'loan-v1',
     kind: ContractKind.loan,
     title: 'Hợp đồng vay tiền',
-    subtitle: 'B cho A vay · ghi nhận giải ngân, lãi suất và hạn hoàn trả',
+    subtitle: 'A cho B vay · ghi nhận giải ngân, lãi suất và hạn hoàn trả',
     sourceFile: 'hop-dong-vay-tien_1009151044_2311232834.doc',
     iconName: 'payments',
     fields: [
@@ -99,7 +99,7 @@ class ContractTemplateService {
       ContractFieldSpec(
         key: 'disbursementDate',
         label: 'Ngày giải ngân',
-        helper: 'Ngày Bên B chuyển tiền vay cho Bên A; không sớm hơn hôm nay.',
+        helper: 'Ngày Bên A chuyển tiền vay cho Bên B; không sớm hơn hôm nay.',
         hint: 'dd/mm/yyyy',
         kind: FieldKind.date,
       ),
@@ -200,8 +200,7 @@ class ContractTemplateService {
         multiline: true,
         minLength: 10,
         maxLength: 1000,
-        initialValue:
-            'Bên B thanh toán tiền điện, nước, internet và phí dịch vụ theo hóa đơn hoặc chỉ số đồng hồ thực tế hàng tháng.',
+        initialValue: 'Bên B thanh toán tiền điện, nước, internet và phí dịch vụ theo hóa đơn hoặc chỉ số đồng hồ thực tế hàng tháng.',
       ),
       ContractFieldSpec(
         key: 'terminationTerms',
@@ -209,8 +208,7 @@ class ContractTemplateService {
         multiline: true,
         minLength: 10,
         maxLength: 1000,
-        initialValue:
-            'Bên muốn chấm dứt hợp đồng trước hạn phải thông báo cho bên còn lại trước ít nhất 30 ngày.',
+        initialValue: 'Bên muốn chấm dứt hợp đồng trước hạn phải thông báo cho bên còn lại trước ít nhất 30 ngày.',
       ),
       ContractFieldSpec(
         key: 'additionalTerms',
@@ -263,8 +261,7 @@ class ContractTemplateService {
         multiline: true,
         minLength: 10,
         maxLength: 1000,
-        initialValue:
-            'Sau khi Bên A xác nhận đã nhận đủ số tiền tất toán nêu trên, nghĩa vụ thanh toán tương ứng của Bên B đối với hợp đồng gốc được xem là hoàn tất.',
+        initialValue: 'Sau khi Bên A xác nhận đã nhận đủ số tiền tất toán nêu trên, nghĩa vụ thanh toán tương ứng của Bên B đối với hợp đồng gốc được xem là hoàn tất.',
       ),
       ContractFieldSpec(
         key: 'additionalTerms',
@@ -305,11 +302,9 @@ class ContractTemplateService {
             ? 'BÊN A (BÊN NHẬN ĐẶT CỌC)'
             : 'BÊN B (BÊN ĐẶT CỌC)',
       ContractKind.loan =>
-        role == PartyRole.partyA ? 'BÊN A (BÊN VAY)' : 'BÊN B (BÊN CHO VAY)',
+        role == PartyRole.partyA ? 'BÊN A (BÊN CHO VAY)' : 'BÊN B (BÊN VAY)',
       ContractKind.lease =>
-        role == PartyRole.partyA
-            ? 'BÊN A (BÊN CHO THUÊ)'
-            : 'BÊN B (BÊN THUÊ)',
+        role == PartyRole.partyA ? 'BÊN A (BÊN CHO THUÊ)' : 'BÊN B (BÊN THUÊ)',
       ContractKind.settlement =>
         role == PartyRole.partyA
             ? 'BÊN A (BÊN NHẬN TIỀN TẤT TOÁN)'
@@ -389,12 +384,12 @@ ${fields['additionalTerms'] ?? ''}''';
 $counterparty: Thông tin định danh được ghi tại khối chữ ký khi bên còn lại ký. Không thay đổi nội dung đã khóa để điền thêm danh tính.
 
 ĐIỀU 1. KHOẢN VAY
-Bên B đồng ý cho Bên A vay ${DisplayFormatters.vnd(_parseMoney(fields['principalAmount']))}.
-Mục đích vay của Bên A: ${fields['loanPurpose']}.
+Bên A đồng ý cho Bên B vay ${DisplayFormatters.vnd(_parseMoney(fields['principalAmount']))}.
+Mục đích vay của Bên B: ${fields['loanPurpose']}.
 
 ĐIỀU 2. GIẢI NGÂN VÀ THỜI HẠN
-Ngày Bên B giải ngân cho Bên A: ${fields['disbursementDate']}.
-Ngày Bên A phải hoàn trả: ${fields['dueDate']}.
+Ngày Bên A giải ngân cho Bên B: ${fields['disbursementDate']}.
+Ngày Bên B phải hoàn trả: ${fields['dueDate']}.
 
 ĐIỀU 3. LÃI SUẤT VÀ THANH TOÁN
 Lãi suất: ${fields['interestRate']}%/năm.

@@ -1,9 +1,9 @@
 import 'package:file_picker/file_picker.dart';
-import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/flow_widgets.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/save_bytes.dart';
 import '../../core/config/app_config.dart';
 import '../../core/crypto/hash_service.dart';
 import '../identity/csca_trust_store_loader.dart';
@@ -95,13 +95,13 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
       _idCheckResult = null;
     });
     try {
-      final restored = ArtifactService(
+      final restored = await ArtifactService(
         const HashService(),
-      ).restoreBundle(rawBytes);
+      ).restoreBundleInBackground(rawBytes);
       await SessionValidator(
         const HashService(),
         MockPartySigner(),
-      ).validate(restored.evidence.session, requirePartyB: true);
+      ).validateInBackground(restored.evidence.session, requirePartyB: true);
       CscaTrustStore? trustStore;
       try {
         trustStore = await CscaTrustStoreLoader.load();
@@ -188,11 +188,10 @@ class _VerifyBundlePageState extends State<VerifyBundlePage> {
   Future<void> saveUpdatedZip() async {
     final current = bundle;
     if (current == null) return;
-    await FileSaver.instance.saveFile(
-      name: 'civiltrust-${current.evidence.session.draft.id}-verified',
+    await saveBytes(
+      fileName: 'civiltrust-${current.evidence.session.draft.id}-verified.zip',
       bytes: current.zip,
-      fileExtension: 'zip',
-      mimeType: MimeType.zip,
+      mimeType: 'application/zip',
     );
   }
 

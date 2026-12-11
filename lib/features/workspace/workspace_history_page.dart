@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/flow_widgets.dart';
@@ -16,6 +15,7 @@ import 'workspace_overview.dart';
 import 'workspace_service.dart';
 import '../../core/models/agreement.dart';
 import '../../ui/app_theme.dart';
+import '../../ui/save_bytes.dart';
 import '../../ui/components.dart';
 
 class WorkspaceHistoryPage extends StatefulWidget {
@@ -123,13 +123,12 @@ class _WorkspaceHistoryPageState extends State<WorkspaceHistoryPage> {
 
   Future<void> exportBackup() async {
     final encrypted = await vault.exportEncrypted();
-    await FileSaver.instance.saveFile(
-      name: 'civiltrust-recovery',
+    final saved = await saveBytes(
+      fileName: 'civiltrust-recovery.json',
       bytes: Uint8List.fromList(utf8.encode(encrypted)),
-      fileExtension: 'json',
-      mimeType: MimeType.json,
+      mimeType: 'application/json',
     );
-    if (mounted) {
+    if (saved != null && mounted) {
       setState(
         () => message = 'Đã xuất gói khôi phục. Cất cùng mật khẩu ở nơi an toàn; không gửi cho bên kia.',
       );

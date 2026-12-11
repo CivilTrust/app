@@ -1,7 +1,10 @@
+import 'package:flutter/foundation.dart' show compute;
+
 import '../../core/crypto/hash_service.dart';
 import '../../core/models/agreement.dart';
 import '../../core/models/identity_profile.dart';
 import '../../core/models/party_signature.dart';
+import 'mock_party_signer.dart';
 import 'party_signer.dart';
 import 'signing_context.dart';
 import '../workspace/workflow_rules.dart';
@@ -74,4 +77,37 @@ class SessionValidator {
       );
     }
   }
+
+
+  /// Validates on a background isolate: Keccak over the canonical session JSON
+  /// plus Ed25519/ML-DSA verification per event is enough CPU to stall a page
+  /// transition. Validation failures (FormatException) propagate unchanged;
+  /// anything else (e.g. the PQ bridge cannot run in a worker isolate on this
+  /// platform) falls back to validating in the current isolate.
+  Future<void> validateInBackground(
+    SigningSession session, {
+    bool requirePartyB = false,
+  }) async {
+    try {
+      await compute(_validateInIsolate, <String, Object?>{
+        'session': session.toJson(),
+        'requirePartyB': requirePartyB,
+      });
+    } on FormatException {
+      rethrow;
+    } catch (_) {
+      await validate(session, requirePartyB: requirePartyB);
+    }
+  }
 }
+
+Future<void> _validateInIsolate(Map<String, Object?> args) =>
+    SessionValidator(
+      const HashService(),
+      MockPartySigner(),
+    ).validate(
+      SigningSession.fromJson(
+        Map<String, dynamic>.from(args['session'] as Map),
+      ),
+      requirePartyB: args['requirePartyB'] as bool,
+    );
