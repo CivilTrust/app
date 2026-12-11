@@ -34,17 +34,16 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(
       color: tone.bg(context),
-      borderRadius: BorderRadius.circular(999),
-      border: Border.all(color: tone.bd(context)),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
     ),
     child: Text(
       label,
       style: TextStyle(
         fontSize: 12,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
         color: tone.fg(context),
       ),
     ),
@@ -70,16 +69,20 @@ class EmptyState extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
     child: Column(
       children: [
-        Icon(
-          icon,
-          size: 44,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        Container(
+          width: 64,
+          height: 64,
+          decoration: BoxDecoration(
+            color: AppPalette.of(context).fill,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 30, color: AppPalette.of(context).ink),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 14),
         Text(
           title,
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleMedium,
+          style: Theme.of(context).textTheme.titleLarge,
         ),
         if (message != null) ...[
           const SizedBox(height: 6),
@@ -132,11 +135,8 @@ class _TimelineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final color = entry.done
-        ? AppTone.success.fg(context)
-        : entry.current
-        ? scheme.primary
-        : scheme.outline;
+    final palette = AppPalette.of(context);
+    final color = entry.done || entry.current ? palette.signal : palette.line;
     final state = entry.done
         ? 'đã xong'
         : entry.current
@@ -159,15 +159,18 @@ class _TimelineRow extends StatelessWidget {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: entry.done ? color : scheme.surface,
-                      border: Border.all(color: color, width: 2),
+                      border: Border.all(
+                        color: entry.current ? palette.signalTint : color,
+                        width: entry.current ? 4 : 2,
+                      ),
                     ),
                     child: entry.done
-                        ? const Icon(Icons.check, size: 14, color: Colors.white)
+                        ? const Icon(Icons.check, size: 14, color: AppColors.ink)
                         : entry.current
                         ? Center(
                             child: Container(
-                              width: 8,
-                              height: 8,
+                              width: 10,
+                              height: 10,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: color,
@@ -180,9 +183,7 @@ class _TimelineRow extends StatelessWidget {
                     Expanded(
                       child: Container(
                         width: 2,
-                        color: entry.done
-                            ? AppTone.success.bd(context)
-                            : scheme.outline,
+                        color: entry.done ? palette.signal : palette.line,
                       ),
                     ),
                 ],
@@ -266,7 +267,10 @@ Future<bool> confirmIrreversible(
     ),
     FilledButton(
       style: destructive
-          ? FilledButton.styleFrom(backgroundColor: AppTone.danger.foreground)
+          ? FilledButton.styleFrom(
+              backgroundColor: AppColors.alert,
+              foregroundColor: AppColors.ink,
+            )
           : null,
       onPressed: () => Navigator.pop(ctx, true),
       child: Text(confirmLabel),
@@ -285,7 +289,7 @@ Future<bool> confirmIrreversible(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(title, style: Theme.of(ctx).textTheme.titleLarge),
+                Text(title, style: Theme.of(ctx).textTheme.headlineSmall),
                 const SizedBox(height: 12),
                 body,
                 const SizedBox(height: 16),
@@ -309,4 +313,193 @@ Future<bool> confirmIrreversible(
           ),
         );
   return result == true;
+}
+
+/// Figma horizontal stepper: dots joined by a line, label under each dot.
+/// Done = signal dot, current = larger signal dot with tint ring.
+class StepDots extends StatelessWidget {
+  const StepDots({
+    required this.labels,
+    required this.current,
+    this.alert = false,
+    super.key,
+  });
+
+  final List<String> labels;
+
+  /// Paints the current step in the alert colour (e.g. payment dispute).
+  final bool alert;
+
+  /// Index of the current step; `labels.length` means everything is done.
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Semantics(
+      label: current >= labels.length
+          ? 'Tiến trình: đã xong'
+          : 'Tiến trình: ${labels[current]}',
+      excludeSemantics: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < labels.length; i++)
+            Expanded(
+              child: Column(
+                children: [
+                  SizedBox(
+                    height: 18,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            height: 2,
+                            color: i == 0
+                                ? Colors.transparent
+                                : i <= current
+                                ? AppColors.signal
+                                : palette.line,
+                          ),
+                        ),
+                        Container(
+                          width: i == current ? 18 : 10,
+                          height: i == current ? 18 : 10,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: alert && i == current
+                                ? AppColors.alert
+                                : i <= current
+                                ? AppColors.signal
+                                : palette.line,
+                            border: i == current
+                                ? Border.all(
+                                    color: alert
+                                        ? AppTone.danger.bg(context)
+                                        : palette.signalTint,
+                                    width: 3,
+                                  )
+                                : null,
+                          ),
+                        ),
+                        Expanded(
+                          child: Container(
+                            height: 2,
+                            color: i == labels.length - 1
+                                ? Colors.transparent
+                                : i < current
+                                ? AppColors.signal
+                                : palette.line,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    labels[i],
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: i == current
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: i == current ? palette.ink : palette.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Compresses the 7-entry contract timeline into the Figma 5-step bar.
+({List<String> labels, int current}) compactTimeline(
+  List<TimelineEntry> entries,
+) {
+  String short(String label) => label.replaceFirst('Bên ', '');
+  final labels = [
+    'Soạn',
+    entries.length > 2 ? short(entries[2].label) : 'A ký',
+    entries.length > 3 ? short(entries[3].label) : 'B ký',
+    'Trả tiền',
+    'Xong',
+  ];
+  bool done(int i) => i < entries.length && entries[i].done;
+  final steps = [done(1), done(2), done(3), done(5), done(6)];
+  final current = steps.indexWhere((d) => !d);
+  return (labels: labels, current: current == -1 ? labels.length : current);
+}
+
+/// Figma segmented control: ink pill on a fill track, equal-width options.
+class SegmentedPills<T> extends StatelessWidget {
+  const SegmentedPills({
+    required this.options,
+    required this.value,
+    required this.onChanged,
+    super.key,
+  });
+
+  final List<(T, String)> options;
+  final T value;
+  final ValueChanged<T>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: palette.fill,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Row(
+        children: [
+          for (final (option, label) in options)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: option == value,
+                child: Material(
+                  color: option == value ? palette.ink : Colors.transparent,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    onTap: onChanged == null ? null : () => onChanged!(option),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: option == value
+                                  ? (dark ? AppColors.ink : Colors.white)
+                                  : palette.body,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

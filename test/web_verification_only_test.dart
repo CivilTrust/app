@@ -9,7 +9,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Trang chủ'), findsOneWidget);
-    expect(find.text('Kiểm chứng'), findsOneWidget);
+    expect(find.text('Kiểm tra'), findsOneWidget);
     expect(find.text('Kiểm chứng hợp đồng'), findsOneWidget);
 
     expect(find.text('Tạo mới'), findsNothing);

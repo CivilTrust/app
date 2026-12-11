@@ -11,6 +11,8 @@ import '../app/flow_widgets.dart';
 import '../core/formatting/display_formatters.dart';
 import '../features/workspace/workspace_watcher.dart';
 import '../features/home/home_page.dart';
+import '../features/home/home_dashboard.dart';
+import 'more_menu.dart';
 import '../features/identity/identity_service.dart';
 import '../features/legal/legal_content.dart';
 import '../features/legal/legal_pages.dart';
@@ -175,7 +177,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
                     Expanded(
                       child: Text(
                         'Thông báo',
-                        style: Theme.of(sheet).textTheme.titleLarge,
+                        style: Theme.of(sheet).textTheme.headlineSmall,
                       ),
                     ),
                     if (watcher.unread > 0)
@@ -203,41 +205,90 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
                   child: ListView.separated(
                     shrinkWrap: true,
                     itemCount: items.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    separatorBuilder: (_, _) =>
+                        const Divider(height: 1, indent: 72),
                     itemBuilder: (_, i) {
                       final item = items[i];
-                      return ListTile(
-                        leading: Icon(
-                          item.needsAction
-                              ? Icons.notification_important_outlined
-                              : Icons.info_outline,
-                          color: item.needsAction
-                              ? AppTone.warning.foreground
-                              : AppTone.info.foreground,
-                        ),
-                        title: Text(
-                          item.title,
-                          style: TextStyle(
-                            fontWeight: item.read
-                                ? FontWeight.w500
-                                : FontWeight.w700,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '${item.message}\n${DisplayFormatters.dateTime(item.at)}',
-                        ),
-                        isThreeLine: true,
-                        trailing: item.read
-                            ? null
-                            : const Icon(
-                                Icons.circle,
-                                size: 10,
-                                color: AppColors.primary,
-                              ),
+                      final palette = AppPalette.of(sheet);
+                      return InkWell(
                         onTap: () {
                           Navigator.pop(sheet);
                           _openFromNotification(item);
                         },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: item.needsAction
+                                      ? AppColors.alert.withValues(alpha: 0.12)
+                                      : palette.fill,
+                                  borderRadius: AppRadius.medium,
+                                ),
+                                child: Icon(
+                                  item.needsAction
+                                      ? Icons.notification_important_outlined
+                                      : Icons.notifications_none,
+                                  size: 20,
+                                  color: item.needsAction
+                                      ? palette.alertText
+                                      : palette.ink,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.title,
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        color: palette.ink,
+                                        fontWeight: item.read
+                                            ? FontWeight.w500
+                                            : FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      item.message,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        height: 1.4,
+                                        color: palette.body,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      DisplayFormatters.dateTime(item.at),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: palette.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (!item.read)
+                                const Padding(
+                                  padding: EdgeInsets.only(left: 8, top: 6),
+                                  child: Icon(
+                                    Icons.circle,
+                                    size: 10,
+                                    color: AppColors.signal,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       );
                     },
                   ),
@@ -360,17 +411,30 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
 
   static const _webDestinations = [
     (Icons.home_outlined, Icons.home, 'Trang chủ', 'Trang chủ'),
-    (Icons.verified_outlined, Icons.verified, 'Kiểm chứng', 'Kiểm chứng'),
+    (
+      Icons.verified_user_outlined,
+      Icons.verified_user,
+      'Kiểm tra',
+      'Kiểm tra hợp đồng',
+    ),
   ];
 
   List<(IconData, IconData, String, String)> get _activeDestinations =>
       widget.verificationOnly ? _webDestinations : _destinations;
   static const _destinations = [
-    (Icons.home_outlined, Icons.home, 'Trang chủ', 'Trang chủ & Tạo hợp đồng'),
-    (Icons.qr_code_scanner, Icons.qr_code_scanner, 'Tham gia', 'Tham gia ký'),
-    (Icons.folder_open_outlined, Icons.folder_open, 'Hồ sơ', 'Hồ sơ hợp đồng'),
-    (Icons.verified_outlined, Icons.verified, 'Kiểm chứng', 'Kiểm chứng'),
+    (Icons.home_outlined, Icons.home, 'Trang chủ', 'Trang chủ'),
+    (Icons.qr_code_2, Icons.qr_code_2, 'Tham gia', 'Tham gia ký'),
+    (Icons.folder_outlined, Icons.folder, 'Hồ sơ', 'Hồ sơ hợp đồng'),
+    (
+      Icons.verified_user_outlined,
+      Icons.verified_user,
+      'Kiểm tra',
+      'Kiểm tra hợp đồng',
+    ),
   ];
+
+  final _templateTrigger = ValueNotifier<String?>(null);
+  final _createFlowActive = ValueNotifier<bool>(false);
 
   void openTools() => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -380,6 +444,72 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
       ),
     ),
   );
+
+  /// "+" in the nav bar: open the template chooser (Figma S04).
+  void startCreate() {
+    shell.goTo(AppShellController.homeTab);
+    _templateTrigger.value = '*';
+  }
+
+  Future<void> showMoreMenu([List<MoreMenuEntry> extra = const []]) {
+    var mode = widget.themeMode;
+    return showMoreMenuSheet(
+      context,
+      () => [
+        ...extra,
+        if (widget.onCycleTheme != null)
+          MoreMenuEntry(
+            icon: switch (mode) {
+              ThemeMode.system => Icons.brightness_auto_outlined,
+              ThemeMode.light => Icons.light_mode_outlined,
+              ThemeMode.dark => Icons.dark_mode_outlined,
+            },
+            title: switch (mode) {
+              ThemeMode.system => 'Giao diện: Theo hệ thống',
+              ThemeMode.light => 'Giao diện: Sáng',
+              ThemeMode.dark => 'Giao diện: Tối',
+            },
+            subtitle: 'Bấm để đổi sáng / tối',
+            keepOpen: true,
+            onTap: () {
+              widget.onCycleTheme!();
+              mode = switch (mode) {
+                ThemeMode.system => ThemeMode.dark,
+                ThemeMode.dark => ThemeMode.light,
+                ThemeMode.light => ThemeMode.system,
+              };
+            },
+          ),
+        MoreMenuEntry(
+          icon: Icons.help_outline,
+          title: 'Câu hỏi thường gặp',
+          onTap: () => openLegalPage(context, const FaqPage()),
+        ),
+        MoreMenuEntry(
+          icon: Icons.description_outlined,
+          title: 'Điều khoản sử dụng',
+          onTap: () => openLegalPage(
+            context,
+            const LegalDocumentPage(document: termsOfUse),
+          ),
+        ),
+        MoreMenuEntry(
+          icon: Icons.verified_user_outlined,
+          title: 'Chính sách quyền riêng tư',
+          onTap: () => openLegalPage(
+            context,
+            const LegalDocumentPage(document: privacyPolicy),
+          ),
+        ),
+        MoreMenuEntry(
+          icon: Icons.tune,
+          title: 'Công cụ & chẩn đoán',
+          subtitle: 'Kết nối, thử VietQR, NFC',
+          onTap: openTools,
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -420,9 +550,34 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
                     backController: shell.backControllerFor(
                       AppShellController.homeTab,
                     ),
-                    onJoin: () => go(AppShellController.joinTab),
-                    onRecords: () => go(AppShellController.recordsTab),
-                    onVerify: () => go(AppShellController.verifyTab),
+                    templateTrigger: _templateTrigger,
+                    flowActive: _createFlowActive,
+                    homeBuilder: (context, start) => HomeDashboard(
+                      service: workspace,
+                      onTemplate: start,
+                      onOpenRecord: (summary) async {
+                        try {
+                          if (summary.isDraft) {
+                            await resumeForm(summary.record);
+                          } else {
+                            await openRecord(summary.localId);
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            showAppToast(
+                              this.context,
+                              friendlyError(e),
+                              tone: AppTone.danger,
+                            );
+                          }
+                        }
+                      },
+                      onSeeAll: () => go(AppShellController.recordsTab),
+                      onUnlock: unlock,
+                      onNotifications: showNotifications,
+                      unread: watcher.unread,
+                      hasUpdate: watcher.hasUpdate,
+                    ),
                   ),
             issues.isNotEmpty
                 ? unavailable('tham gia ký')
@@ -439,6 +594,7 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
               unlock: unlock,
               open: openRecord,
               resumeForm: resumeForm,
+              onMore: showMoreMenu,
             ),
             VerifyBundlePage(config: config),
           ];
@@ -447,14 +603,19 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
     final extended = width >= AppBreakpoints.extendedRail;
     // GlobalKey keeps page state (e.g. a half-filled form) when the layout
     // switches between bottom bar and rail on resize/rotation.
-    final body = Center(
-      key: _bodyKey,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1060),
-        child: IndexedStack(index: shell.currentTab, children: pages),
+    final body = SafeArea(
+      bottom: false,
+      child: Center(
+        key: _bodyKey,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1060),
+          child: IndexedStack(index: shell.currentTab, children: pages),
+        ),
       ),
     );
-    void select(int value) => shell.goTo(value);
+    final hasPlus = !widget.verificationOnly;
+    int toNavIndex(int tab) => hasPlus && tab >= 2 ? tab + 1 : tab;
+    int toTab(int index) => hasPlus && index >= 2 ? index - 1 : index;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -464,186 +625,122 @@ class _CivilTrustHomeState extends State<CivilTrustHome>
         title: watcher.unread == 0
             ? 'CivilTrust'
             : '(${watcher.unread}) CivilTrust',
-        color: AppColors.primary,
-        child: Scaffold(
-          appBar: AppBar(
-            toolbarHeight: 56,
-            titleSpacing: AppSpacing.lg,
-            title: const _BrandTitle(),
-          actions: [
-            if (widget.onCycleTheme != null)
-              IconButton(
-                tooltip: switch (widget.themeMode) {
-                  ThemeMode.system => 'Giao diện: Theo hệ thống',
-                  ThemeMode.light => 'Giao diện: Sáng',
-                  ThemeMode.dark => 'Giao diện: Tối',
-                },
-                onPressed: widget.onCycleTheme,
-                icon: Icon(switch (widget.themeMode) {
-                  ThemeMode.system => Icons.brightness_auto_outlined,
-                  ThemeMode.light => Icons.light_mode_outlined,
-                  ThemeMode.dark => Icons.dark_mode_outlined,
-                }),
-              ),
-            if (!widget.verificationOnly)
-              IconButton(
-                tooltip: watcher.unread == 0
-                    ? 'Thông báo'
-                    : 'Thông báo: ${watcher.unread} chưa đọc',
-                onPressed: showNotifications,
-                icon: Badge(
-                  isLabelVisible: watcher.unread > 0,
-                  label: Text('${watcher.unread}'),
-                  child: Icon(
-                    watcher.unread > 0
-                        ? Icons.notifications_active_outlined
-                        : Icons.notifications_none,
-                  ),
-                ),
-              ),
-            if (vault.unlocked)
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: Tooltip(
-                  message: 'Kho hợp đồng đang mở',
-                  child: Icon(
-                    Icons.lock_open_rounded,
-                    color: AppTone.success.foreground,
-                    semanticLabel: 'Kho hợp đồng đang mở',
-                  ),
-                ),
-              ),
-            PopupMenuButton<String>(
-              tooltip: 'Thêm',
-              icon: const Icon(Icons.more_vert),
-              onSelected: (value) => switch (value) {
-                'faq' => openLegalPage(context, const FaqPage()),
-                'terms' => openLegalPage(
-                  context,
-                  const LegalDocumentPage(document: termsOfUse),
-                ),
-                'privacy' => openLegalPage(
-                  context,
-                  const LegalDocumentPage(document: privacyPolicy),
-                ),
-                _ => openTools(),
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: 'faq',
-                  child: ListTile(
-                    leading: Icon(Icons.help_outline),
-                    title: Text('Câu hỏi thường gặp'),
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'terms',
-                  child: ListTile(
-                    leading: Icon(Icons.description_outlined),
-                    title: Text('Điều khoản sử dụng'),
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'privacy',
-                  child: ListTile(
-                    leading: Icon(Icons.privacy_tip_outlined),
-                    title: Text('Chính sách quyền riêng tư'),
-                  ),
-                ),
-                PopupMenuDivider(),
-                PopupMenuItem(
-                  value: 'tools',
-                  child: ListTile(
-                    leading: Icon(Icons.build_outlined),
-                    title: Text('Công cụ & chẩn đoán'),
-                    subtitle: Text('Kết nối, thử VietQR, NFC'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(width: 4),
-          ],
-        ),
-        body: useRail
-            ? Row(
-                children: [
-                  NavigationRail(
-                    selectedIndex: shell.currentTab,
-                    onDestinationSelected: select,
-                    extended: extended,
-                    labelType: extended
-                        ? NavigationRailLabelType.none
-                        : NavigationRailLabelType.all,
-                    minExtendedWidth: 220,
-                    destinations: [
-                      for (final d in _activeDestinations)
-                        NavigationRailDestination(
-                          icon: Icon(d.$1),
-                          selectedIcon: Icon(d.$2),
-                          label: Text(d.$3),
+        color: AppColors.ink,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: _createFlowActive,
+          builder: (context, flowActive, _) {
+            final hideNav =
+                flowActive && shell.currentTab == AppShellController.homeTab;
+            return Scaffold(
+              body: useRail
+                  ? Row(
+                      children: [
+                        NavigationRail(
+                          selectedIndex: shell.currentTab,
+                          onDestinationSelected: go,
+                          extended: extended,
+                          labelType: extended
+                              ? NavigationRailLabelType.none
+                              : NavigationRailLabelType.all,
+                          minExtendedWidth: 220,
+                          leading: hasPlus
+                              ? Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: AppSpacing.md,
+                                  ),
+                                  child: _PlusButton(onPressed: startCreate),
+                                )
+                              : null,
+                          destinations: [
+                            for (final d in _activeDestinations)
+                              NavigationRailDestination(
+                                icon: Icon(d.$1),
+                                selectedIcon: Icon(d.$2),
+                                label: Text(d.$3),
+                              ),
+                          ],
                         ),
-                    ],
-                  ),
-                  const VerticalDivider(width: 1),
-                  Expanded(child: body),
-                ],
-              )
-            : body,
-        bottomNavigationBar: useRail
-            ? null
-            : NavigationBar(
-                selectedIndex: shell.currentTab,
-                onDestinationSelected: select,
-                destinations: [
-                  for (final d in _activeDestinations)
-                    NavigationDestination(
-                      icon: Icon(d.$1),
-                      selectedIcon: Icon(d.$2),
-                      label: d.$3,
-                      tooltip: d.$4,
+                        VerticalDivider(
+                          width: 1,
+                          color: AppPalette.of(context).line,
+                        ),
+                        Expanded(child: body),
+                      ],
+                    )
+                  : body,
+              bottomNavigationBar: useRail || hideNav
+                  ? null
+                  : DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(color: AppPalette.of(context).line),
+                        ),
+                      ),
+                      child: NavigationBar(
+                        selectedIndex: toNavIndex(shell.currentTab),
+                        onDestinationSelected: (index) => go(toTab(index)),
+                        destinations: [
+                          for (final (i, d) in _activeDestinations.indexed) ...[
+                            if (hasPlus && i == 2)
+                              Center(
+                                child: _PlusButton(onPressed: startCreate),
+                              ),
+                            NavigationDestination(
+                              icon: Icon(d.$1),
+                              selectedIcon: Icon(d.$2),
+                              label: d.$3,
+                              tooltip: d.$4,
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                ],
-              ),
+            );
+          },
         ),
       ),
     );
   }
 }
 
-class _BrandTitle extends StatelessWidget {
-  const _BrandTitle();
+/// Black rounded "+" in the middle of the Figma nav bar.
+class _PlusButton extends StatelessWidget {
+  const _PlusButton({required this.onPressed});
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Image.asset(
-          AppBrand.markAsset,
-          width: 32,
-          height: 32,
-          filterQuality: FilterQuality.medium,
-          semanticLabel: 'CivilTrust',
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Text(
-            'CivilTrust',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: scheme.primary,
+    final palette = AppPalette.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Tooltip(
+      message: 'Tạo hợp đồng mới',
+      child: Semantics(
+        button: true,
+        label: 'Tạo hợp đồng mới',
+        excludeSemantics: true,
+        onTap: onPressed,
+        child: Material(
+          color: palette.ink,
+          borderRadius: AppRadius.large,
+          child: InkWell(
+            borderRadius: AppRadius.large,
+            onTap: onPressed,
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Icon(
+                Icons.add,
+                size: 28,
+                color: dark ? AppColors.ink : Colors.white,
+              ),
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }
 
-/// Shown instead of a signing flow when the deployment is misconfigured, so
-/// users see a plain explanation rather than raw diagnostics.
 class _ServiceUnavailable extends StatelessWidget {
   const _ServiceUnavailable({
     required this.action,

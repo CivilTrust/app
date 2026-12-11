@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'helpers/create_flow.dart';
+
 void main() {
   testWidgets(
     'editing reviewed payment terms requires fresh consent and snapshot',
@@ -26,9 +28,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Hợp đồng đặt cọc'));
-      await tester.tap(find.text('Hợp đồng đặt cọc'));
-      await tester.pumpAndSettle();
+      await chooseTemplate(tester, 'Đặt cọc');
       await tester.ensureVisible(find.byType(CheckboxListTile).first);
       await tester.tap(find.byType(CheckboxListTile).first);
       await tester.pumpAndSettle();

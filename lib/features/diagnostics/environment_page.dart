@@ -89,7 +89,7 @@ class _EnvironmentPageState extends State<EnvironmentPage> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
                       '${issue.target}: ${issue.message}',
-                      style: TextStyle(color: Colors.red.shade700),
+                      style: TextStyle(color: AppPalette.of(context).alertText),
                     ),
                   ),
               const SizedBox(height: 12),

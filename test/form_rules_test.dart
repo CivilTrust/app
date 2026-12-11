@@ -7,6 +7,8 @@ import 'package:civiltrust_app/features/payment/vietqr_banks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'helpers/create_flow.dart';
+
 ContractFieldSpec spec(ContractTemplate template, String key) =>
     template.fields.firstWhere((field) => field.key == key);
 
@@ -175,9 +177,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const CivilTrustApp());
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Hợp đồng vay tiền'));
-    await tester.tap(find.text('Hợp đồng vay tiền'));
-    await tester.pumpAndSettle();
+    await chooseTemplate(tester, 'Vay tiền');
     await tester.drag(find.byType(ListView).first, const Offset(0, 1000));
     await tester.pumpAndSettle();
     expect(find.text('Xác minh Bên A · Bên vay'), findsOneWidget);
@@ -186,7 +186,7 @@ void main() {
     expect(find.byType(NavigationRail), findsOneWidget);
     // Still on the identity step, not reset to the template chooser.
     expect(find.text('Xác minh Bên A · Bên vay'), findsOneWidget);
-    expect(find.text('Hợp đồng đặt cọc'), findsNothing);
+    expect(find.text('Tạo hợp đồng mới'), findsNothing);
   });
 
   testWidgets('phones use a bottom navigation bar with short labels', (

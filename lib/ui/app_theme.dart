@@ -6,81 +6,115 @@ abstract final class AppBrand {
   static const markAsset = 'assets/brand/civiltrust_mark.png';
 }
 
-/// Design tokens for CivilTrust. Colors are chosen for WCAG AA contrast on
-/// light and dark surfaces; status tones are kept distinct so a legal notice,
-/// simulated data and an error never share the same visual treatment.
+/// Z1 design tokens (Figma "CivilTrust · App UI v2 (Z1)", page 01).
+///
+/// Neutral ink-on-white surfaces, one neon "signal" colour reserved for the
+/// single main action and positive progress, magenta "alert" for things that
+/// need the user (or that were tampered with). Text colours are tuned for
+/// WCAG AA on both white and their tinted backgrounds.
 abstract final class AppColors {
-  static const primary = Color(0xff1e3a8a); // navy — trust, legal
-  static const primaryContainer = Color(0xffdbe4ff);
-  static const accent = Color(0xff0d9488); // teal — continuity with v1 brand
-  static const accentContainer = Color(0xffccfbf1);
-  static const background = Color(0xfff8fafc);
+  static const ink = Color(0xff121212);
+  static const body = Color(0xff4d4d4d);
+  static const inkMuted = Color(0xff6b6b6b);
+  static const navInactive = Color(0xff767676);
+  static const line = Color(0xffe6e6e6);
+  static const divider = Color(0xfff0f0f0);
+  static const fill = Color(0xfff5f5f5);
   static const surface = Colors.white;
-  static const border = Color(0xffd8dee8);
-  static const ink = Color(0xff0f172a);
-  static const inkMuted = Color(0xff475569);
+  static const background = Colors.white;
+
+  /// Main call-to-action background; text on it is [ink].
+  static const signal = Color(0xff00df00);
+  static const signalText = Color(0xff007a00);
+  static const signalTint = Color(0xffe8fbe8);
+
+  static const alert = Color(0xffff00f0);
+  static const alertText = Color(0xffb000a8);
+  static const alertTint = Color(0xffffe8fd);
+
+  static const warnText = Color(0xff8a5a00);
+  static const warnTint = Color(0xfffff4dc);
+
+  static const brand = Color(0xff1e3a8a);
+  static const brandTint = Color(0xffe8edf8);
+
+  // Legacy names kept so feature code keeps compiling.
+  static const primary = ink;
+  static const primaryContainer = fill;
+  static const accent = signalText;
+  static const accentContainer = signalTint;
+  static const border = line;
 }
 
 abstract final class AppDarkColors {
-  static const primary = Color(0xff93c5fd);
-  static const primaryContainer = Color(0xff1e3a8a);
-  static const accent = Color(0xff2dd4bf);
-  static const accentContainer = Color(0xff134e4a);
-  static const background = Color(0xff0b1220);
-  static const surface = Color(0xff111827);
-  static const paper = Color(0xff182132);
-  static const border = Color(0xff273449);
-  static const ink = Color(0xfff1f5f9);
-  static const inkMuted = Color(0xff94a3b8);
+  static const ink = Color(0xfff2f2f2);
+  static const body = Color(0xffc8c8c8);
+  static const inkMuted = Color(0xffa3a3a3);
+  static const line = Color(0xff2e2e2e);
+  static const divider = Color(0xff222222);
+  static const fill = Color(0xff1f1f1f);
+  static const background = Color(0xff0e0e0e);
+  static const surface = Color(0xff161616);
+  static const paper = Color(0xff1c1c1c);
+  static const signal = AppColors.signal;
+  static const signalText = Color(0xff4cf04c);
+  static const alertText = Color(0xffff70f5);
+
+  static const primary = ink;
+  static const primaryContainer = fill;
+  static const accent = signalText;
+  static const accentContainer = Color(0xff0f2a0f);
+  static const border = line;
 }
 
-/// Semantic tone for banners, chips and notices.
+/// Semantic tone for banners, chips and notices. Z1 notices are tinted
+/// blocks without outlines, so [border] equals [background].
 enum AppTone {
   info(
-    Color(0xff0369a1),
-    Color(0xfff0f9ff),
-    Color(0xffbae6fd),
-    Color(0xff38bdf8),
-    Color(0xff0c2438),
-    Color(0xff075985),
+    AppColors.brand,
+    AppColors.brandTint,
+    AppColors.brandTint,
+    Color(0xff9db4f0),
+    Color(0xff151c2e),
+    Color(0xff151c2e),
     Icons.info_outline,
   ),
   success(
-    Color(0xff15803d),
-    Color(0xfff0fdf4),
-    Color(0xffbbf7d0),
-    Color(0xff4ade80),
-    Color(0xff0d2b1b),
-    Color(0xff166534),
+    AppColors.signalText,
+    AppColors.signalTint,
+    AppColors.signalTint,
+    AppDarkColors.signalText,
+    Color(0xff0f2a0f),
+    Color(0xff0f2a0f),
     Icons.check_circle_outline,
   ),
   warning(
-    Color(0xffb45309),
-    Color(0xfffffbeb),
-    Color(0xfffcd34d),
-    Color(0xfffbbf24),
-    Color(0xff2b1f09),
-    Color(0xff92400e),
+    AppColors.warnText,
+    AppColors.warnTint,
+    AppColors.warnTint,
+    Color(0xfffbc85a),
+    Color(0xff2b2109),
+    Color(0xff2b2109),
     Icons.warning_amber_rounded,
   ),
   danger(
-    Color(0xffb91c1c),
-    Color(0xfffef2f2),
-    Color(0xfffecaca),
-    Color(0xfff87171),
-    Color(0xff2f1116),
-    Color(0xff991b1b),
+    AppColors.alertText,
+    AppColors.alertTint,
+    AppColors.alertTint,
+    AppDarkColors.alertText,
+    Color(0xff2e0f2c),
+    Color(0xff2e0f2c),
     Icons.error_outline,
   ),
 
   /// Only for simulated/demo data, never for real warnings.
   mock(
-    Color(0xff6d28d9),
-    Color(0xfff5f3ff),
-    Color(0xffddd6fe),
-    Color(0xffa78bfa),
-    Color(0xff1f1638),
     Color(0xff5b21b6),
+    Color(0xfff1ecfd),
+    Color(0xfff1ecfd),
+    Color(0xffb9a2f7),
+    Color(0xff1f1638),
+    Color(0xff1f1638),
     Icons.science_outlined,
   );
 
@@ -115,6 +149,39 @@ enum AppTone {
       Theme.of(context).brightness == Brightness.dark ? darkBorder : border;
 }
 
+/// Theme-aware Z1 colours for widgets that need more than [ColorScheme].
+class AppPalette {
+  const AppPalette._(this.dark);
+  final bool dark;
+
+  static AppPalette of(BuildContext context) =>
+      AppPalette._(Theme.of(context).brightness == Brightness.dark);
+
+  Color get ink => dark ? AppDarkColors.ink : AppColors.ink;
+  Color get body => dark ? AppDarkColors.body : AppColors.body;
+  Color get muted => dark ? AppDarkColors.inkMuted : AppColors.inkMuted;
+  Color get line => dark ? AppDarkColors.line : AppColors.line;
+  Color get divider => dark ? AppDarkColors.divider : AppColors.divider;
+  Color get fill => dark ? AppDarkColors.fill : AppColors.fill;
+  Color get surface => dark ? AppDarkColors.surface : AppColors.surface;
+  Color get signal => AppColors.signal;
+  Color get signalText => dark ? AppDarkColors.signalText : AppColors.signalText;
+  Color get signalTint =>
+      dark ? AppDarkColors.accentContainer : AppColors.signalTint;
+  Color get alertText => dark ? AppDarkColors.alertText : AppColors.alertText;
+
+  /// Background of the dark "needs you" card; stays dark in both modes.
+  Color get inkCard => dark ? const Color(0xff222222) : AppColors.ink;
+}
+
+/// Bundled typefaces (assets/fonts, SIL OFL 1.1).
+abstract final class AppFonts {
+  static const sans = 'BeVietnamPro';
+
+  /// Amounts and contract codes, as in the Figma "Amount" style.
+  static const mono = 'JetBrainsMono';
+}
+
 abstract final class AppBreakpoints {
   /// Below this width the app uses a bottom navigation bar.
   static const rail = 840.0;
@@ -130,18 +197,23 @@ abstract final class AppSpacing {
   static const double md = 12;
   static const double lg = 16;
   static const double xl = 24;
+  static const double xxl = 32;
 }
 
-/// Border radius tokens.
+/// Z1 radius tokens: 10 small controls, 12 inputs/tiles/notices,
+/// 16 cards, 24 sheets, pill for the main button and chips.
 abstract final class AppRadius {
   static const double sm = 8;
   static const double md = 10;
   static const double lg = 12;
+  static const double xl = 16;
+  static const double sheet = 24;
   static const double pill = 999;
 
   static BorderRadius get small => BorderRadius.circular(sm);
   static BorderRadius get medium => BorderRadius.circular(md);
   static BorderRadius get large => BorderRadius.circular(lg);
+  static BorderRadius get card => BorderRadius.circular(xl);
 }
 
 /// Shared page layout metrics so every screen uses consistent outer margins
@@ -154,62 +226,81 @@ abstract final class AppLayout {
   );
   static const EdgeInsets cardPadding = EdgeInsets.all(AppSpacing.lg);
   static const EdgeInsets compactPadding = EdgeInsets.all(AppSpacing.md);
+
+  /// Main call-to-action height (one per screen).
+  static const double ctaHeight = 52;
 }
 
 ThemeData buildAppTheme() {
   final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.primary,
-    primary: AppColors.primary,
+    seedColor: AppColors.ink,
+    primary: AppColors.ink,
     onPrimary: Colors.white,
-    primaryContainer: AppColors.primaryContainer,
-    secondary: AppColors.accent,
-    onSecondary: Colors.white,
-    secondaryContainer: AppColors.accentContainer,
+    primaryContainer: AppColors.fill,
+    onPrimaryContainer: AppColors.ink,
+    secondary: AppColors.signal,
+    onSecondary: AppColors.ink,
+    secondaryContainer: AppColors.signalTint,
+    onSecondaryContainer: AppColors.signalText,
+    tertiary: AppColors.brand,
     surface: AppColors.surface,
     onSurface: AppColors.ink,
     onSurfaceVariant: AppColors.inkMuted,
-    error: AppTone.danger.foreground,
-    outline: AppColors.border,
+    surfaceContainerHighest: AppColors.fill,
+    surfaceContainerHigh: AppColors.fill,
+    surfaceContainer: AppColors.fill,
+    surfaceContainerLow: AppColors.surface,
+    error: AppColors.alertText,
+    outline: AppColors.line,
+    outlineVariant: AppColors.divider,
   );
   return _themeFromScheme(
     scheme: scheme,
     background: AppColors.background,
     surface: AppColors.surface,
-    borderColor: AppColors.border,
+    fill: AppColors.fill,
+    borderColor: AppColors.line,
+    divider: AppColors.divider,
     ink: AppColors.ink,
     inkMuted: AppColors.inkMuted,
-    navSelected: AppColors.primary,
-    navIndicator: AppColors.primaryContainer,
+    navInactive: AppColors.navInactive,
   );
 }
 
 ThemeData buildDarkAppTheme() {
   final scheme = ColorScheme.fromSeed(
     brightness: Brightness.dark,
-    seedColor: AppColors.primary,
-    primary: AppDarkColors.primary,
+    seedColor: AppColors.ink,
+    primary: AppDarkColors.ink,
     onPrimary: AppDarkColors.background,
-    primaryContainer: AppDarkColors.primaryContainer,
+    primaryContainer: AppDarkColors.fill,
     onPrimaryContainer: AppDarkColors.ink,
-    secondary: AppDarkColors.accent,
-    onSecondary: AppDarkColors.background,
+    secondary: AppColors.signal,
+    onSecondary: AppColors.ink,
     secondaryContainer: AppDarkColors.accentContainer,
-    onSecondaryContainer: AppDarkColors.ink,
+    onSecondaryContainer: AppDarkColors.signalText,
+    tertiary: const Color(0xff9db4f0),
     surface: AppDarkColors.surface,
     onSurface: AppDarkColors.ink,
     onSurfaceVariant: AppDarkColors.inkMuted,
-    error: AppTone.danger.darkForeground,
-    outline: AppDarkColors.border,
+    surfaceContainerHighest: AppDarkColors.fill,
+    surfaceContainerHigh: AppDarkColors.fill,
+    surfaceContainer: AppDarkColors.fill,
+    surfaceContainerLow: AppDarkColors.surface,
+    error: AppDarkColors.alertText,
+    outline: AppDarkColors.line,
+    outlineVariant: AppDarkColors.divider,
   );
   return _themeFromScheme(
     scheme: scheme,
     background: AppDarkColors.background,
     surface: AppDarkColors.surface,
-    borderColor: AppDarkColors.border,
+    fill: AppDarkColors.fill,
+    borderColor: AppDarkColors.line,
+    divider: AppDarkColors.divider,
     ink: AppDarkColors.ink,
     inkMuted: AppDarkColors.inkMuted,
-    navSelected: AppDarkColors.primary,
-    navIndicator: AppDarkColors.primaryContainer,
+    navInactive: AppDarkColors.inkMuted,
   );
 }
 
@@ -217,130 +308,335 @@ ThemeData _themeFromScheme({
   required ColorScheme scheme,
   required Color background,
   required Color surface,
+  required Color fill,
   required Color borderColor,
+  required Color divider,
   required Color ink,
   required Color inkMuted,
-  required Color navSelected,
-  required Color navIndicator,
+  required Color navInactive,
 }) {
-  final radius = AppRadius.medium;
-  OutlineInputBorder border(Color color, [double width = 1]) =>
-      OutlineInputBorder(
-        borderRadius: radius,
-        borderSide: BorderSide(color: color, width: width),
-      );
+  const tight = -0.03; // Z1 tracking: −3% (looser than Zora for diacritics).
+  InputBorder border(Color color, [double width = 1]) => LabelAboveBorder(
+    borderRadius: AppRadius.large,
+    borderSide: BorderSide(color: color, width: width),
+  );
   final text = TextTheme(
+    displaySmall: TextStyle(
+      fontSize: 30,
+      height: 1.2,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 30 * tight,
+      color: ink,
+    ),
     headlineMedium: TextStyle(
-      fontSize: 21,
+      fontSize: 24,
       height: 1.25,
-      fontWeight: FontWeight.w800,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 24 * tight,
+      color: ink,
+    ),
+    headlineSmall: TextStyle(
+      fontSize: 20,
+      height: 1.3,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 20 * tight,
       color: ink,
     ),
     titleLarge: const TextStyle(
       fontSize: 17,
       height: 1.3,
       fontWeight: FontWeight.w700,
+      letterSpacing: 17 * tight,
     ),
     titleMedium: const TextStyle(
       fontSize: 15,
       height: 1.35,
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w600,
     ),
-    bodyLarge: const TextStyle(fontSize: 14.5, height: 1.4),
-    bodyMedium: const TextStyle(fontSize: 13.5, height: 1.4),
-    bodySmall: const TextStyle(fontSize: 12, height: 1.35),
-    labelLarge: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+    titleSmall: const TextStyle(
+      fontSize: 13,
+      height: 1.35,
+      fontWeight: FontWeight.w600,
+    ),
+    bodyLarge: const TextStyle(fontSize: 15, height: 1.45),
+    bodyMedium: const TextStyle(fontSize: 14, height: 1.45),
+    bodySmall: const TextStyle(fontSize: 13, height: 1.4),
+    labelLarge: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+    labelMedium: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+    labelSmall: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
   );
+  const pill = StadiumBorder();
   return ThemeData(
     useMaterial3: true,
+    fontFamily: AppFonts.sans,
     colorScheme: scheme,
     scaffoldBackgroundColor: background,
+    canvasColor: background,
     textTheme: text,
+    dividerColor: divider,
+    splashFactory: InkSparkle.splashFactory,
     appBarTheme: AppBarTheme(
-      backgroundColor: surface,
+      backgroundColor: background,
       foregroundColor: ink,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      scrolledUnderElevation: 1,
+      scrolledUnderElevation: 0,
       toolbarHeight: 56,
-      shape: Border(bottom: BorderSide(color: borderColor)),
+      centerTitle: false,
+      titleTextStyle: text.titleMedium?.copyWith(color: ink),
     ),
     cardTheme: CardThemeData(
       elevation: 0,
       color: surface,
       margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.large,
+        borderRadius: AppRadius.card,
         side: BorderSide(color: borderColor),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: surface,
-      isDense: true,
+      filled: false,
+      isDense: false,
       floatingLabelBehavior: FloatingLabelBehavior.always,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      contentPadding: const EdgeInsets.fromLTRB(
+        14,
+        13 + LabelAboveBorder.band,
+        14,
+        13 + LabelAboveBorder.band,
+      ),
       border: border(borderColor),
       enabledBorder: border(borderColor),
-      focusedBorder: border(navSelected, 1.75),
+      focusedBorder: border(ink, 1.5),
       errorBorder: border(scheme.error),
-      focusedErrorBorder: border(scheme.error, 1.75),
+      focusedErrorBorder: border(scheme.error, 1.5),
       helperMaxLines: 3,
       errorMaxLines: 3,
-      labelStyle: TextStyle(color: inkMuted, fontSize: 13),
+      labelStyle: TextStyle(
+        color: ink,
+        // Floating labels render at 75%; 17.33 × 0.75 ≈ 13 (Figma).
+        fontSize: 17.33,
+        fontWeight: FontWeight.w600,
+      ),
+      floatingLabelStyle: TextStyle(
+        color: ink,
+        // Floating labels render at 75%; 17.33 × 0.75 ≈ 13 (Figma).
+        fontSize: 17.33,
+        fontWeight: FontWeight.w600,
+      ),
+      hintStyle: TextStyle(color: inkMuted, fontSize: 15),
       helperStyle: TextStyle(color: inkMuted, fontSize: 12),
     ),
+    // Main action: neon pill, ink label. One per screen.
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: radius),
-        textStyle: text.labelLarge,
+        backgroundColor: AppColors.signal,
+        foregroundColor: AppColors.ink,
+        disabledBackgroundColor: fill,
+        disabledForegroundColor: inkMuted,
+        minimumSize: const Size(0, AppLayout.ctaHeight),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        shape: pill,
+        textStyle: text.labelLarge?.copyWith(fontSize: 16),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 42),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: radius),
+        foregroundColor: ink,
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        shape: pill,
         side: BorderSide(color: borderColor),
+        textStyle: text.labelLarge,
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        elevation: 0,
+        backgroundColor: ink,
+        foregroundColor: background,
+        minimumSize: const Size(0, 48),
+        shape: pill,
         textStyle: text.labelLarge,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        minimumSize: const Size(44, 40),
+        foregroundColor: ink,
+        minimumSize: const Size(44, 44),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.medium),
         textStyle: text.labelLarge,
       ),
     ),
-    navigationBarTheme: NavigationBarThemeData(
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(foregroundColor: ink),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      side: BorderSide(color: navInactive, width: 1.5),
+      fillColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? ink : Colors.transparent,
+      ),
+      checkColor: WidgetStatePropertyAll(background),
+    ),
+    radioTheme: RadioThemeData(
+      fillColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? ink : navInactive,
+      ),
+    ),
+    switchTheme: SwitchThemeData(
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? AppColors.signal : fill,
+      ),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? AppColors.ink : navInactive,
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: fill,
+      side: BorderSide.none,
+      shape: pill,
+      labelStyle: text.labelMedium?.copyWith(color: ink),
+    ),
+    listTileTheme: ListTileThemeData(
+      iconColor: ink,
+      textColor: ink,
+      minTileHeight: 56,
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: AppColors.signal,
+      linearTrackColor: borderColor,
+      circularTrackColor: borderColor,
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: surface,
-      indicatorColor: navIndicator,
-      height: 60,
+      surfaceTintColor: Colors.transparent,
+      showDragHandle: true,
+      dragHandleColor: borderColor,
+      dragHandleSize: const Size(36, 4),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titleTextStyle: text.headlineSmall,
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.card,
+        side: BorderSide(color: borderColor),
+      ),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: background,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      indicatorColor: Colors.transparent,
+      height: 64,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          size: 24,
+          color: states.contains(WidgetState.selected) ? ink : navInactive,
+        ),
+      ),
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => TextStyle(
-          fontSize: 11.5,
+          fontSize: 11,
           fontWeight: states.contains(WidgetState.selected)
               ? FontWeight.w700
               : FontWeight.w500,
-          color: states.contains(WidgetState.selected) ? navSelected : inkMuted,
+          color: states.contains(WidgetState.selected) ? ink : navInactive,
         ),
       ),
     ),
     navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: surface,
-      indicatorColor: navIndicator,
-      selectedIconTheme: IconThemeData(color: navSelected),
+      backgroundColor: background,
+      indicatorColor: fill,
+      selectedIconTheme: IconThemeData(color: ink),
+      unselectedIconTheme: IconThemeData(color: navInactive),
       selectedLabelTextStyle: TextStyle(
-        color: navSelected,
+        color: ink,
         fontWeight: FontWeight.w700,
       ),
+      unselectedLabelTextStyle: TextStyle(color: navInactive),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: ink,
+      backgroundColor: AppColors.ink,
+      contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.large),
     ),
-    dividerTheme: DividerThemeData(color: borderColor),
+    dividerTheme: DividerThemeData(color: divider, space: 1),
   );
+}
+
+
+/// Figma input: the label sits *above* a r12 box instead of in a notch.
+/// Keeps `labelText` (and Material's label semantics) but draws the outline
+/// [band] px lower, so the floating label reads as a caption over the field.
+class LabelAboveBorder extends OutlineInputBorder {
+  const LabelAboveBorder({
+    super.borderSide = const BorderSide(),
+    super.borderRadius = const BorderRadius.all(Radius.circular(12)),
+  }) : super(gapPadding: 0);
+
+  /// Height reserved above the box for the label. The same band is left
+  /// free below the box because Material centres the input text in the
+  /// whole decorator; trimming both ends keeps the text centred in the box.
+  static const double band = 18;
+
+  @override
+  LabelAboveBorder copyWith({
+    BorderSide? borderSide,
+    BorderRadius? borderRadius,
+    double? gapPadding,
+  }) => LabelAboveBorder(
+    borderSide: borderSide ?? this.borderSide,
+    borderRadius: borderRadius ?? this.borderRadius,
+  );
+
+  @override
+  LabelAboveBorder scale(double t) => LabelAboveBorder(
+    borderSide: borderSide.scale(t),
+    borderRadius: borderRadius * t,
+  );
+
+  Rect _box(Rect rect) => Rect.fromLTRB(
+    rect.left,
+    rect.top + band,
+    rect.right,
+    rect.bottom - band,
+  );
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      super.getInnerPath(_box(rect), textDirection: textDirection);
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      super.getOuterPath(_box(rect), textDirection: textDirection);
+
+  @override
+  void paint(
+    Canvas canvas,
+    Rect rect, {
+    double? gapStart,
+    double gapExtent = 0.0,
+    double gapPercentage = 0.0,
+    TextDirection? textDirection,
+  }) {
+    if (borderSide.style == BorderStyle.none) return;
+    final outer = borderRadius.toRRect(_box(rect));
+    canvas.drawRRect(
+      outer.deflate(borderSide.strokeInset),
+      borderSide.toPaint(),
+    );
+  }
 }

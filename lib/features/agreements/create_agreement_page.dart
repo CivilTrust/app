@@ -40,8 +40,8 @@ import 'contract_template.dart';
 import 'contract_template_service.dart';
 import 'agreement_validator.dart';
 import '../identity/identity_verify_card.dart';
-import '../legal/legal_pages.dart';
 import '../../core/models/identity_profile.dart';
+import '../home/home_dashboard.dart';
 
 class CreateAgreementPage extends StatefulWidget {
   const CreateAgreementPage({
@@ -58,6 +58,8 @@ class CreateAgreementPage extends StatefulWidget {
     this.onJoin,
     this.onRecords,
     this.onVerify,
+    this.homeBuilder,
+    this.flowActive,
     super.key,
   });
   final AppConfig config;
@@ -79,6 +81,17 @@ class CreateAgreementPage extends StatefulWidget {
   final VoidCallback? onJoin;
   final VoidCallback? onRecords;
   final VoidCallback? onVerify;
+
+  /// Figma S03 dashboard shown at stage 0 when the user is not picking a
+  /// template; receives a callback that starts the flow with a template.
+  final Widget Function(
+    BuildContext context,
+    ValueChanged<ContractTemplate> start,
+  )?
+  homeBuilder;
+
+  /// Set while the create flow is open so the shell can hide its nav bar.
+  final ValueNotifier<bool>? flowActive;
 
   @override
   State<CreateAgreementPage> createState() => _CreateAgreementPageState();
@@ -108,6 +121,11 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
   int? version;
   ArtifactBundle? bundle;
   var stage = 0;
+
+  /// Stage 0 shows the S04 chooser (instead of the dashboard).
+  var picking = false;
+  var cameFromPicker = false;
+  ContractTemplate? pickedTemplate;
   var confirmedReview = false;
   var identityConsent = false;
   var busy = false;
@@ -193,16 +211,30 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     final id = widget.templateTrigger?.value;
     if (id == null || !mounted) return;
     widget.templateTrigger!.value = null;
+    if (id == '*') {
+      if (stage == 0) {
+        setState(() {
+          picking = true;
+          pickedTemplate ??= orderedTemplates().first;
+        });
+      }
+      return;
+    }
     try {
       selectTemplate(templateService.byId(id));
     } catch (_) {}
   }
 
   bool _handleBack() {
+    if (stage == 0 && picking && widget.homeBuilder != null) {
+      setState(() => picking = false);
+      return true;
+    }
     if (stage > 0 && stage < 4) {
       setState(() {
         stage--;
         if (stage == 0) {
+          picking = cameFromPicker;
           selectedTemplate = null;
           reviewDraft = null;
           identityA = null;
@@ -252,8 +284,10 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     setState(() {
       formId = 'draft:${createIdentityNonce()}';
       selectedTemplate = template;
+      pickedTemplate = template;
       reviewDraft = null;
       stage = 1;
+      picking = false;
       identityConsent = false;
       identityA = null;
       profileA = null;
@@ -627,162 +661,166 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     });
   }
 
+  bool get _showPicker =>
+      stage == 0 && (picking || widget.homeBuilder == null);
+
+  String get _stepTitle => switch (stage) {
+    0 => 'Bạn muốn lập hợp đồng gì?',
+    1 => 'Xác minh danh tính',
+    2 => 'Điều khoản ${selectedTemplate == null ? '' : templateShortTitle(selectedTemplate!).toLowerCase()}'
+        .trim(),
+    3 => 'Xem lại trước khi ký',
+    4 => 'Gửi lời mời',
+    _ => 'Hoàn tất',
+  };
+
+  void _syncFlowActive() {
+    final notifier = widget.flowActive;
+    if (notifier == null) return;
+    final active = stage > 0 || picking;
+    if (notifier.value != active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) notifier.value = stage > 0 || picking;
+      });
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => _vaultWasOpened && !vaultReady
-      ? ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            const FlowHeader(
-              title: 'Kho đã khóa',
-              subtitle: 'Nội dung bản nháp được ẩn. Mở kho để tiếp tục; danh tính và consent sẽ đọc lại.',
-            ),
-            FilledButton(
-              onPressed: widget.onUnlockVault,
-              child: const Text('Mở khóa để tiếp tục bản nháp'),
-            ),
-          ],
-        )
-      : ListView(
-          padding: AppLayout.pagePadding,
-          children: [
-            FlowHeader(
-              title: stage == 0 ? 'Hợp đồng dân sự' : 'Tạo hợp đồng mới',
-              subtitle: stage == 0
-                  ? 'Chọn mẫu bên dưới để lập hợp đồng, quét chip CCCD/Hộ chiếu (NFC) và xuất PDF kiểm chứng.'
-                  : 'A hoặc B đều có thể tạo. A bổ sung thông tin nhận tiền và ký trước; B kiểm tra, ký rồi chuyển khoản.',
-            ),
-            if (stage > 0) ...[
-              FlowProgress(
-                current: stage.clamp(0, 5),
-                labels: [
-                  'Chọn mẫu',
-                  'Danh tính ${creatorRole == PartyRole.partyA ? 'A' : 'B'}',
-                  'Điều khoản',
-                  'Xem lại',
-                  'B ký & chuyển',
-                  'Hoàn tất',
-                ],
+  Widget build(BuildContext context) {
+    _syncFlowActive();
+    if (_vaultWasOpened && !vaultReady) {
+      return ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          const FlowHeader(
+            title: 'Kho đã khóa',
+            subtitle: 'Nội dung bản nháp được ẩn. Mở kho để tiếp tục; danh tính và consent sẽ đọc lại.',
+          ),
+          FilledButton(
+            onPressed: widget.onUnlockVault,
+            child: const Text('Mở khóa để tiếp tục bản nháp'),
+          ),
+        ],
+      );
+    }
+    if (stage == 0 && !_showPicker) {
+      return widget.homeBuilder!(context, (template) {
+        cameFromPicker = false;
+        selectTemplate(template);
+      });
+    }
+    final palette = AppPalette.of(context);
+    final list = ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        if (stage <= 3) ...[
+          FlowProgress(
+            current: stage.clamp(0, 3),
+            labels: const [
+              'Mẫu hợp đồng',
+              'Thông tin của bạn',
+              'Điều khoản',
+              'Xem lại',
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+        Text(_stepTitle, style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: AppSpacing.md),
+        if (busy) const LinearProgressIndicator(),
+        if (message.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          flowMessage(message, messageTone),
+        ],
+        if (stage > 0 &&
+            stage < 4 &&
+            selectedTemplate != null &&
+            widget.onSaveForm != null) ...[
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  vaultReady
+                      ? 'Bản nháp tự lưu khi chỉnh sửa.'
+                      : 'Kho chưa mở: bản nháp chỉ ở trong tab.',
+                  style: TextStyle(fontSize: 12, color: palette.muted),
+                ),
               ),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            if (busy) const LinearProgressIndicator(),
-            if (message.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
-              StatusMessage(message, tone: messageTone),
-            ],
-            if (stage > 0 &&
-                stage < 4 &&
-                selectedTemplate != null &&
-                widget.onSaveForm != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      vaultReady
-                          ? 'Bản nháp tự lưu khi chỉnh sửa.'
-                          : 'Kho chưa mở: bản nháp chỉ ở trong tab.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  OutlinedButton.icon(
-                    onPressed: busy ? null : saveForm,
-                    icon: const Icon(Icons.save_outlined, size: 18),
-                    label: const Text('Lưu bản nháp'),
-                  ),
-                ],
+              TextButton.icon(
+                onPressed: busy ? null : saveForm,
+                icon: const Icon(Icons.save_outlined, size: 18),
+                label: const Text('Lưu bản nháp'),
               ),
-              const SizedBox(height: AppSpacing.md),
             ],
-            if (stage == 0) _templatePicker(),
-            if (stage == 1) _identityStep(),
-            if (stage == 2) _detailsStep(),
-            if (stage == 3) _reviewStep(),
-            if (stage == 4) _shareStep(),
-            if (stage == 5) _completedStep(),
-          ],
-        );
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+        if (stage == 0) _templatePicker(),
+        if (stage == 1) _identityStep(),
+        if (stage == 2) _detailsStep(),
+        if (stage == 3) _reviewStep(),
+        if (stage == 4) _shareStep(),
+        if (stage == 5) _completedStep(),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.homeBuilder != null && stage < 4)
+          _FlowTopBar(
+            title: 'Tạo hợp đồng',
+            onBack: () {
+              if (!_handleBack()) setState(() => picking = false);
+            },
+          ),
+        Expanded(child: list),
+        if (stage == 0)
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: FilledButton(
+                onPressed: pickedTemplate == null
+                    ? null
+                    : () {
+                        cameFromPicker = widget.homeBuilder != null;
+                        selectTemplate(pickedTemplate!);
+                      },
+                child: const Text('Tiếp tục'),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 
   Widget _templatePicker() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (widget.onJoin != null ||
-          widget.onRecords != null ||
-          widget.onVerify != null) ...[
-        Row(
-          children: [
-            if (widget.onJoin != null)
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: widget.onJoin,
-                  icon: const Icon(Icons.qr_code_scanner, size: 18),
-                  label: const Text('Tham gia ký'),
-                ),
-              ),
-            if (widget.onJoin != null && widget.onRecords != null)
-              const SizedBox(width: AppSpacing.sm),
-            if (widget.onRecords != null)
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: widget.onRecords,
-                  icon: const Icon(Icons.folder_outlined, size: 18),
-                  label: const Text('Hồ sơ'),
-                ),
-              ),
-            if (widget.onVerify != null) ...[
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: widget.onVerify,
-                  icon: const Icon(Icons.verified_outlined, size: 18),
-                  label: const Text('Kiểm chứng'),
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: AppSpacing.md),
-      ],
       if (widget.onPrepared != null) ...[
-        DropdownButtonFormField<PartyRole>(
-          isExpanded: true,
-          initialValue: creatorRole,
-          decoration: const InputDecoration(
-            labelText: 'Vai trò của tôi trong hợp đồng',
-          ),
-          items: [
-            for (final role in PartyRole.values)
-              DropdownMenuItem(
-                value: role,
-                child: Text(
-                  '${role.label} · ${role == PartyRole.partyA ? 'Nhận tiền' : 'Chuyển tiền'}',
-                ),
-              ),
-          ],
-          onChanged: (role) {
-            if (role != null) {
-              setState(() {
-                creatorRole = role;
-                identityA = null;
-                profileA = null;
-              });
-            }
-          },
-        ),
-        const SizedBox(height: AppSpacing.md),
-      ],
-      for (final template in ContractTemplateService.templates) ...[
-        _TemplateCard(
-          template: template,
-          onTap: () => selectTemplate(template),
+        Text(
+          'Vai trò của bạn',
+          style: Theme.of(context).textTheme.titleSmall,
         ),
         const SizedBox(height: AppSpacing.sm),
+        _RoleSegmented(
+          value: creatorRole,
+          onChanged: (role) => setState(() {
+            creatorRole = role;
+            identityA = null;
+            profileA = null;
+          }),
+        ),
+        const SizedBox(height: AppSpacing.lg),
       ],
-      const SizedBox(height: AppSpacing.md),
-      const LegalLinks(),
+      for (final template in orderedTemplates()) ...[
+        _TemplateOption(
+          template: template,
+          selected: pickedTemplate?.id == template.id,
+          onTap: () => setState(() => pickedTemplate = template),
+        ),
+        const SizedBox(height: AppSpacing.md),
+      ],
     ],
   );
 
@@ -1031,116 +1069,222 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
     }
   }
 
-  Widget _reviewStep() => Column(
-    children: [
-      SectionCard(
-        title: 'Bản xem trước nội dung',
-        icon: Icons.description_outlined,
-        child: Container(
-          width: double.infinity,
-          constraints: const BoxConstraints(maxHeight: 480),
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Theme.of(context).brightness == Brightness.dark
-                ? AppDarkColors.paper
-                : const Color(0xfffffdf7),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? AppDarkColors.border
-                  : const Color(0xffe7dfcc),
-            ),
-          ),
-          child: SingleChildScrollView(
-            child: SelectableText(
-              reviewDraft!.terms,
-              style: const TextStyle(height: 1.55),
-            ),
-          ),
-        ),
-      ),
-      const SizedBox(height: 12),
-      SectionCard(
-        title: 'Thông tin chuyển khoản sẽ được khóa',
-        icon: Icons.account_balance,
-        child: SelectableText(
-          creatorRole == PartyRole.partyB && widget.onPrepared != null
-              ? 'A sẽ tự cung cấp danh tính và tài khoản nhận tiền sau khi được mời. A ký trước; bạn kiểm tra bản cuối rồi ký.'
-              : PaymentDetails.fromDraft(reviewDraft!).copyText,
-        ),
-      ),
-      const SizedBox(height: 12),
-      const TrustNotice(
-        title: 'Phạm vi chữ ký',
-        message:
-            'Chữ ký demo v2 ràng buộc nội dung, vai trò và danh tính mô phỏng; không xác thực CCCD thật. Xác nhận nhận tiền và PDF cuối '
-            'được tạo sau đó, được ghi thành bằng chứng riêng trong hồ sơ.',
-      ),
-      if (widget.onPrepared != null)
-        const TrustNotice(
-          title: 'Đây là đề xuất, chưa ký',
-          message: 'Sau khi tạo, A kiểm tra và có thể sửa thông tin tài khoản nhận trước khi khóa. Người tạo và đối tác đều phải xem lại bản đã khóa và đọc danh tính mới khi ký. B luôn chuyển cho A.',
-        ),
-      const SizedBox(height: 8),
-      CheckboxListTile(
-        value: confirmedReview,
-        onChanged: (value) => setState(() => confirmedReview = value ?? false),
-        title: Text(
-          widget.onPrepared == null
-              ? 'Tôi đã đọc, thông tin đúng và đồng ý khóa nội dung này.'
-              : 'Tôi đã đọc và đồng ý gửi bản đề xuất; chữ ký là bước riêng sau khi A duyệt.',
-        ),
-        subtitle: Text(
-          widget.onPrepared == null
-              ? 'Sau bước này, mọi sửa đổi phải tạo hợp đồng mới.'
-              : 'Thông tin nhận tiền có thể được A sửa trước khi khóa; cả hai bên sẽ xem lại bản khóa trước khi ký.',
-        ),
-        controlAffinity: ListTileControlAffinity.leading,
-      ),
-      Row(
+  void _openFullTerms() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    useSafeArea: true,
+    builder: (sheet) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.9,
+      builder: (sheet, controller) => ListView(
+        controller: controller,
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
         children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: () => setState(() => stage = 2),
-              child: const Text('Chỉnh sửa'),
-            ),
+          Text(
+            'Toàn văn hợp đồng',
+            style: Theme.of(sheet).textTheme.headlineSmall,
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            flex: 2,
-            child: FilledButton.icon(
-              onPressed: busy || !confirmedReview
-                  ? null
-                  : confirmAndCreateSession,
-              icon: const Icon(Icons.lock),
-              label: Text(
-                widget.onPrepared == null
-                    ? 'Khóa và ký với danh tính A'
-                    : 'Tạo đề xuất và lưu hồ sơ',
-              ),
-            ),
+          const SizedBox(height: AppSpacing.md),
+          SelectableText(
+            reviewDraft!.terms,
+            style: const TextStyle(fontSize: 14, height: 1.6),
           ),
         ],
       ),
-      TextButton(
-        onPressed: busy
-            ? null
-            : () => setState(() {
-                identityA = null;
-                reviewDraft = null;
-                confirmedReview = false;
-                identityConsent = false;
-                ceremonyId = createIdentityNonce();
-                stage = 1;
-              }),
-        child: Text(
-          identityService.isManual
-              ? 'Sửa thông tin cá nhân'
-              : 'Đọc lại danh tính / làm mới challenge',
-        ),
-      ),
-    ],
+    ),
   );
+
+  Widget _reviewStep() {
+    final palette = AppPalette.of(context);
+    final draft = reviewDraft!;
+    Widget row(String label, Widget value) => Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: palette.divider)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 4,
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 13, color: palette.muted),
+            ),
+          ),
+          Expanded(flex: 6, child: value),
+        ],
+      ),
+    );
+    TextStyle strong([double size = 14]) => TextStyle(
+      fontSize: size,
+      fontWeight: FontWeight.w700,
+      color: palette.ink,
+    );
+    final proposal = widget.onPrepared != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.card,
+            border: Border.all(color: palette.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              row(
+                'Mẫu hợp đồng',
+                Text(
+                  draft.title,
+                  textAlign: TextAlign.end,
+                  style: strong(),
+                ),
+              ),
+              row(
+                'Vai trò của bạn',
+                Text(
+                  '${creatorRole.label} · ${creatorRole.businessLabel(draft.templateId)}',
+                  textAlign: TextAlign.end,
+                  style: strong(),
+                ),
+              ),
+              if (identityA != null &&
+                  identityA!.documentNumberMasked.isNotEmpty)
+                row(
+                  'Giấy tờ của bạn',
+                  Text(
+                    identityA!.documentNumberMasked,
+                    textAlign: TextAlign.end,
+                    style: strong().copyWith(fontFamily: AppFonts.mono),
+                  ),
+                ),
+              row(
+                'Số tiền',
+                Text(
+                  DisplayFormatters.vnd(draft.amountVnd).replaceAll(' VNĐ', '₫'),
+                  textAlign: TextAlign.end,
+                  style: strong(15).copyWith(fontFamily: AppFonts.mono),
+                ),
+              ),
+              if (identityA != null) ...[
+                const SizedBox(height: 10),
+                const MaskedIdNote(),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                'Thông tin chuyển khoản sẽ được khóa',
+                style: TextStyle(fontSize: 13, color: palette.muted),
+              ),
+              const SizedBox(height: 4),
+              SelectableText(
+                creatorRole == PartyRole.partyB && proposal
+                    ? 'A sẽ tự cung cấp danh tính và tài khoản nhận tiền sau khi được mời. A ký trước; bạn kiểm tra bản cuối rồi ký.'
+                    : PaymentDetails.fromDraft(draft).copyText,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: palette.body,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        InkWell(
+          borderRadius: AppRadius.large,
+          onTap: _openFullTerms,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: palette.fill,
+                    borderRadius: AppRadius.medium,
+                  ),
+                  child: Icon(Icons.description_outlined, color: palette.ink),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Đọc toàn văn hợp đồng', style: strong(15)),
+                      Text(
+                        '${draft.terms.split('\n').where((l) => l.trim().isNotEmpty).length} đoạn · đọc trước khi khóa',
+                        style: TextStyle(fontSize: 13, color: palette.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: palette.muted),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        CheckboxListTile(
+          value: confirmedReview,
+          onChanged: (value) =>
+              setState(() => confirmedReview = value ?? false),
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            proposal
+                ? 'Tôi đã đọc và đồng ý gửi bản đề xuất; chữ ký là bước riêng sau khi A duyệt.'
+                : 'Tôi đã đọc, thông tin đúng và đồng ý khóa nội dung này.',
+            style: const TextStyle(fontSize: 14),
+          ),
+          controlAffinity: ListTileControlAffinity.leading,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        TrustNotice(
+          title: proposal
+              ? 'Đây là đề xuất, chưa ký'
+              : 'Sau bước này, mọi sửa đổi phải tạo hợp đồng mới.',
+          message: proposal
+              ? 'A kiểm tra và có thể sửa tài khoản nhận trước khi khóa. Hai bên xem lại bản đã khóa và đọc danh tính khi ký. B luôn chuyển cho A.'
+              : 'Chữ ký demo ràng buộc nội dung, vai trò và danh tính mô phỏng; không xác thực CCCD thật.',
+        ),
+        const SizedBox(height: AppSpacing.xl),
+        FilledButton(
+          onPressed: busy || !confirmedReview ? null : confirmAndCreateSession,
+          child: Text(proposal ? 'Tạo đề xuất và lưu hồ sơ' : 'Khóa và ký'),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            TextButton(
+              onPressed: () => setState(() => stage = 2),
+              child: const Text('Chỉnh sửa'),
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () => setState(() {
+                      identityA = null;
+                      reviewDraft = null;
+                      confirmedReview = false;
+                      identityConsent = false;
+                      ceremonyId = createIdentityNonce();
+                      stage = 1;
+                    }),
+              child: Text(
+                identityService.isManual
+                    ? 'Sửa thông tin cá nhân'
+                    : 'Đọc lại danh tính',
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 
   Widget _shareStep() {
     final draft = session!.draft;
@@ -1334,63 +1478,214 @@ class _CreateAgreementPageState extends State<CreateAgreementPage>
   );
 }
 
-class _TemplateCard extends StatelessWidget {
-  const _TemplateCard({required this.template, required this.onTap});
+/// Back arrow + title, as the Figma flow app bar ("← Tạo hợp đồng").
+class _FlowTopBar extends StatelessWidget {
+  const _FlowTopBar({required this.title, required this.onBack});
+  final String title;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 56,
+    child: Row(
+      children: [
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: 'Quay lại',
+          onPressed: onBack,
+          icon: const Icon(Icons.arrow_back),
+        ),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: AppPalette.of(context).ink,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Figma segmented control: ink pill on a fill track.
+class _RoleSegmented extends StatelessWidget {
+  const _RoleSegmented({required this.value, required this.onChanged});
+  final PartyRole value;
+  final ValueChanged<PartyRole> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: palette.fill,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Row(
+        children: [
+          for (final role in PartyRole.values)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: role == value,
+                child: Material(
+                  color: role == value ? palette.ink : Colors.transparent,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    onTap: () => onChanged(role),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            '${role == PartyRole.partyA ? 'Nhận tiền' : 'Chuyển tiền'} · ${role.label}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: role == value
+                                  ? (dark ? AppColors.ink : Colors.white)
+                                  : palette.body,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Figma "Option" card: icon tile, title + description, radio on the right.
+class _TemplateOption extends StatelessWidget {
+  const _TemplateOption({
+    required this.template,
+    required this.selected,
+    required this.onTap,
+  });
   final ContractTemplate template;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: InkWell(
-      borderRadius: AppRadius.large,
-      onTap: onTap,
-      child: Padding(
-        padding: AppLayout.cardPadding,
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: AppColors.accentContainer,
-                borderRadius: AppRadius.medium,
-              ),
-              child: Icon(
-                switch (template.kind) {
-                  ContractKind.loan => Icons.payments_outlined,
-                  ContractKind.lease => Icons.home_work_outlined,
-                  ContractKind.settlement => Icons.task_alt_outlined,
-                  ContractKind.deposit => Icons.handshake_outlined,
-                },
-                color: AppColors.accent,
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    template.title,
-                    style: Theme.of(context).textTheme.titleMedium,
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: template.title,
+      child: Material(
+        color: palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.card,
+          side: BorderSide(
+            color: selected ? palette.ink : palette.line,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: InkWell(
+          customBorder: RoundedRectangleBorder(borderRadius: AppRadius.card),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: selected ? AppColors.signal : palette.fill,
+                    borderRadius: AppRadius.medium,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    template.subtitle,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                  child: Icon(
+                    templateIcon(template),
+                    size: 22,
+                    color: selected ? AppColors.ink : palette.ink,
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        template.kind == ContractKind.settlement
+                            ? 'Tất toán / hoàn trả'
+                            : templateShortTitle(template),
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: palette.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        template.subtitle,
+                        style: TextStyle(fontSize: 13, color: palette.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                _Radio(selected: selected),
+              ],
             ),
-            const Icon(Icons.arrow_forward_ios, size: 18),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+class _Radio extends StatelessWidget {
+  const _Radio({required this.selected});
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Container(
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: selected ? palette.ink : Colors.transparent,
+        border: Border.all(
+          color: selected ? palette.ink : palette.muted,
+          width: 1.5,
+        ),
+      ),
+      child: selected
+          ? Center(
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: palette.surface,
+                ),
+              ),
+            )
+          : null,
+    );
+  }
 }
 
 class _StatusLine extends StatelessWidget {
@@ -1403,7 +1698,9 @@ class _StatusLine extends StatelessWidget {
     contentPadding: EdgeInsets.zero,
     leading: Icon(
       done ? Icons.check_circle : Icons.radio_button_unchecked,
-      color: done ? const Color(0xff059669) : Colors.grey,
+      color: done
+          ? AppPalette.of(context).signalText
+          : AppPalette.of(context).muted,
     ),
     title: Text(text),
   );

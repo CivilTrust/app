@@ -4,6 +4,7 @@ import '../../app/flow_widgets.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/components.dart';
 import '../../ui/form_fields.dart';
+import 'document_guide.dart';
 import 'document_reader_parser.dart';
 import 'identity_service.dart';
 import 'mrz_ocr_service.dart';
@@ -26,8 +27,7 @@ class IdentityVerifyCard extends StatefulWidget {
     this.enabled = true,
     this.isMock = false,
     this.actionLabel = 'Chụp MRZ & Quét chip NFC',
-    this.subtitle =
-        'Chụp nhanh mặt sau CCCD / trang Hộ chiếu để mở khóa chip, rồi chạm vào mặt sau máy.',
+    this.subtitle = 'Chụp nhanh mặt sau CCCD / trang Hộ chiếu để mở khóa chip, rồi chạm vào mặt sau máy.',
     this.consentLabel =
         'Tôi đồng ý quét chip CCCD / Hộ chiếu để lập và ký hợp đồng.',
     super.key,
@@ -59,6 +59,8 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
   late final MrzOcrService _ocr = widget.ocrService ?? MrzOcrService();
   bool _ocrBusy = false;
   bool _showManualFallback = false;
+  ScanDocument _document = ScanDocument.cccd;
+  bool _showGuide = false;
   String? _mrzError;
 
   @override
@@ -104,8 +106,7 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
       if (!mounted) return;
       setState(() {
         _ocrBusy = false;
-        _mrzError =
-            'Không quét được ảnh MRZ. Hãy chụp lại rõ nét hoặc dùng nhập thủ công bên dưới.';
+        _mrzError = 'Không quét được ảnh MRZ. Hãy chụp lại rõ nét hoặc dùng nhập thủ công bên dưới.';
       });
     }
   }
@@ -141,7 +142,9 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
       final parsed = DocumentReaderParser.parseMrz(result);
       setState(() {
         _docController.text = parsed.documentNumber;
-        if (parsed.dateOfBirth != null) _dobController.text = parsed.dateOfBirth!;
+        if (parsed.dateOfBirth != null) {
+          _dobController.text = parsed.dateOfBirth!;
+        }
         if (parsed.expiryDate != null) {
           _expiryController.text = parsed.expiryDate!;
         }
@@ -182,33 +185,110 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
     final scheme = Theme.of(context).colorScheme;
     final isBusy = widget.busy || _ocrBusy;
     final canAct = widget.enabled && !isBusy && widget.consent;
-    return Card(
+    final palette = AppPalette.of(context);
+    return Padding(
+      padding: EdgeInsets.zero,
       child: Padding(
-        padding: AppLayout.cardPadding,
+        padding: EdgeInsets.zero,
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.nfc, size: 20, color: scheme.primary),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(widget.title, style: textTheme.titleMedium),
-                  ),
-                  if (widget.isMock)
-                    const StatusChip('Mô phỏng', tone: AppTone.mock),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xs),
               Text(
-                widget.subtitle,
-                style: textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
+                widget.title,
+                style: textTheme.bodyMedium?.copyWith(color: palette.body),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Text('Loại giấy tờ', style: textTheme.titleSmall),
+              const SizedBox(height: AppSpacing.sm),
+              SegmentedPills<ScanDocument>(
+                options: [
+                  for (final doc in ScanDocument.values) (doc, doc.label),
+                ],
+                value: _document,
+                onChanged: isBusy
+                    ? null
+                    : (doc) => setState(() => _document = doc),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  borderRadius: AppRadius.card,
+                  border: Border.all(color: palette.ink, width: 1.5),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: AppColors.signal,
+                        borderRadius: AppRadius.medium,
+                      ),
+                      child: const Icon(
+                        Icons.nfc,
+                        size: 22,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _document.optionTitle,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: palette.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            widget.isMock
+                                ? widget.subtitle
+                                : _document.optionSubtitle,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: palette.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (widget.isMock) ...[
+                      const SizedBox(width: AppSpacing.sm),
+                      const StatusChip('Mô phỏng', tone: AppTone.mock),
+                    ],
+                  ],
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _showGuide = !_showGuide),
+                  icon: Icon(
+                    _showGuide ? Icons.expand_less : Icons.help_outline,
+                    size: 18,
+                  ),
+                  label: Text(
+                    _showGuide
+                        ? 'Ẩn hướng dẫn'
+                        : _document == ScanDocument.cccd
+                        ? 'Dòng MRZ và chip CCCD ở đâu?'
+                        : 'Dòng MRZ và chip hộ chiếu ở đâu?',
+                  ),
+                ),
+              ),
+              if (_showGuide) ...[
+                DocumentGuide(document: _document),
+                const SizedBox(height: AppSpacing.md),
+              ],
               CheckboxListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
@@ -219,21 +299,31 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                     : (v) => widget.onConsentChanged(v ?? false),
                 title: Text(widget.consentLabel, style: textTheme.bodyMedium),
               ),
+              const SizedBox(height: AppSpacing.sm),
+              const TrustNotice(
+                tone: AppTone.info,
+                icon: Icons.lock_outline,
+                title: 'Khi ký, bạn sẽ chạm thẻ lần nữa',
+                message:
+                    'Để xác nhận đúng là bạn. Dữ liệu chỉ xử lý trên máy này.',
+              ),
               if (_mrzError != null) ...[
                 const SizedBox(height: AppSpacing.xs),
                 StatusMessage(_mrzError!, tone: AppTone.danger),
               ],
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: AppSpacing.xl),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: canAct ? _scanMrzAndVerify : null,
-                  icon: Icon(widget.isMock ? Icons.nfc : Icons.camera_alt_outlined),
+                  icon: Icon(
+                    widget.isMock ? Icons.nfc : Icons.camera_alt_outlined,
+                  ),
                   label: Text(
                     _ocrBusy
                         ? 'Đang đọc MRZ từ ảnh...'
                         : widget.busy
-                        ? 'Đang chờ chạm chip NFC...'
+                        ? _document.tapHint
                         : widget.actionLabel,
                   ),
                 ),
@@ -279,9 +369,9 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                     controller: _docController,
                     enabled: !isBusy,
                     textCapitalization: TextCapitalization.characters,
-                    decoration: const InputDecoration(
-                      labelText: 'Số CCCD (12 số) / Hộ chiếu',
-                      hintText: 'VD: 001095000001 hoặc C1234567',
+                    decoration: InputDecoration(
+                      labelText: _document.manualNumberLabel,
+                      hintText: _document.manualNumberHint,
                     ),
                     validator: (v) {
                       final cleaned = (v ?? '').trim();
@@ -326,7 +416,9 @@ class _IdentityVerifyCardState extends State<IdentityVerifyCard> {
                     child: OutlinedButton.icon(
                       onPressed: canAct ? _submitManualFallback : null,
                       icon: const Icon(Icons.nfc),
-                      label: const Text('Mở khóa bằng thông tin dự phòng & Quét NFC'),
+                      label: const Text(
+                        'Mở khóa bằng thông tin dự phòng & Quét NFC',
+                      ),
                     ),
                   ),
                 ],
